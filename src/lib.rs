@@ -67,6 +67,7 @@ mod window;
 mod x11;
 
 pub use core::WaylandPlatform;
+pub use input::text_input::on_composing_changed;
 pub use output::{OutputInfo, on_outputs_changed, outputs};
 pub use platform::{
     Backend, PlatformConfig, ShellWindow, active_backend, init, window_for, x11_parent_window,

@@ -13,6 +13,9 @@ use crate::scripting::host;
 pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
     host.set_global("Shell", "compositor", string(info.compositor.as_str()));
     host.set_global("Shell", "version", string(env!("CARGO_PKG_VERSION")));
+    slintlu::on_composing_changed(|composing| {
+        host::with(|host| host.set_global("Shell", "composing", Value::Bool(composing)));
+    });
     host.set_global(
         "Shell",
         "resources",

@@ -31,6 +31,23 @@ use crate::window::WaylandWindow;
 /// The protocol's limit for the surrounding text.
 const MAX_SURROUNDING: usize = 4000;
 
+thread_local! {
+    static COMPOSING_LISTENERS: RefCell<Vec<Rc<dyn Fn(bool)>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Calls `listener` whenever an input method starts or stops composing text (pre-edit text
+/// showing in the focused field), e.g. so a field's placeholder can step aside.
+pub fn on_composing_changed(listener: impl Fn(bool) + 'static) {
+    COMPOSING_LISTENERS.with(|l| l.borrow_mut().push(Rc::new(listener)));
+}
+
+fn set_composing(text_input: &TextInput, composing: bool) {
+    if text_input.composing.replace(composing) != composing {
+        let listeners = COMPOSING_LISTENERS.with(|l| l.borrow().clone());
+        listeners.iter().for_each(|listener| listener(composing));
+    }
+}
+
 /// The bound `zwp_text_input_manager_v3` global.
 pub(crate) struct TextInputManager {
     manager: ZwpTextInputManagerV3,
@@ -61,6 +78,7 @@ pub(crate) fn add_seat(ctx: &Context, seat: &WlSeat, qh: &QueueHandle<State>) {
             object: manager.manager.get_text_input(seat, qh, TextInputEvents),
             focus: RefCell::default(),
             enabled: Cell::default(),
+            composing: Cell::default(),
             pending: RefCell::default(),
         }));
     }
@@ -81,6 +99,8 @@ pub(crate) struct TextInput {
     focus: RefCell<Option<Weak<WaylandWindow>>>,
     /// Whether `enable` was committed for the focused window.
     enabled: Cell<bool>,
+    /// Whether pre-edit text is showing.
+    composing: Cell<bool>,
     pending: RefCell<Pending>,
 }
 
@@ -232,6 +252,7 @@ impl Dispatch2<ZwpTextInputV3, State> for TextInputEvents {
                 {
                     apply(&window, Pending::default());
                 }
+                set_composing(this, false);
             }
             zwp_text_input_v3::Event::PreeditString { text, cursor_begin, cursor_end } => {
                 this.pending.borrow_mut().preedit =
@@ -245,9 +266,11 @@ impl Dispatch2<ZwpTextInputV3, State> for TextInputEvents {
             }
             zwp_text_input_v3::Event::Done { .. } => {
                 let pending = std::mem::take(&mut *this.pending.borrow_mut());
+                let composing = pending.preedit.as_ref().is_some_and(|(text, ..)| !text.is_empty());
                 if let Some(window) = this.focused() {
                     apply(&window, pending);
                 }
+                set_composing(this, composing);
             }
             _ => {}
         }

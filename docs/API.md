@@ -403,6 +403,7 @@ Information about the running shell and actions it can perform.
 | `renderer` | `string` | read | The renderer in use: "software", "opengl" or "vulkan". |
 | `compositor` | `string` | read | The compositor, e.g. "niri", "hyprland", "sway" or "unknown". |
 | `version` | `string` | read |  |
+| `composing` | `bool` | read | True while an input method composes text in the focused field: its pre-edit text shows there although the field's text is still unchanged, so a placeholder can step aside. |
 | `resources` | `string` | read | Directory of SlintLu's shared assets (res/ in the SlintLu repository), e.g. for Files.image(Shell.resources + "/icons/wifi.svg"). Icons are easier through `Icon`. |
 | `exec(command: string)` | callback | call | Runs a command line through `sh -c`, detached from the shell. |
 | `run(command: string)` | callback | call | Starts a program with arguments, detached from the shell and without a shell: the line is split into words (quotes and backslashes as in sh, a leading ~/ is the home directory) and nothing in it is evaluated, so $VARS, globs, pipes and ; reach the program as text. Use it for commands users type. |
