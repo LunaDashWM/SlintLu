@@ -27,6 +27,8 @@ rustPlatform.buildRustPackage {
       ../build.rs
       ../res
       ../src
+      # Crates patched for SlintLu (Cargo.toml's [patch.crates-io]).
+      ../vendor
       ../examples
       ../tests
     ];
