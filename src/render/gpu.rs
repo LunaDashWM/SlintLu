@@ -116,6 +116,8 @@ impl GpuContext {
 
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("slintlu"),
+            // A shell needs little memory: blocks of at most 64 MB instead of 256 MB.
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         }))
         .map_err(|e| format!("cannot open the Vulkan device: {e}"))?;

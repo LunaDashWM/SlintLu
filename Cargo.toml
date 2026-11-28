@@ -79,3 +79,8 @@ debug = false
 [dev-dependencies]
 env_logger = "0.11"
 tempfile = "3"
+
+# gpu-allocator with one change: mapped (staging) buffers prefer system memory over the GPU's BAR
+# window, which some drivers map uncached (see vendor/gpu-allocator/src/vulkan/mod.rs).
+[patch.crates-io]
+gpu-allocator = { path = "vendor/gpu-allocator" }
