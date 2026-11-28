@@ -75,6 +75,8 @@ impl WaylandPlatform {
             background_effects: crate::window::background_effect::BackgroundEffects::bind(
                 &globals, &qh,
             ),
+            text_inputs: crate::input::text_input::TextInputManager::bind(&globals, &qh),
+            text_input: RefCell::default(),
             idle: crate::idle::IdleState::new(&globals, &qh),
             renderer: config.renderer,
             failed_renderers: Default::default(),

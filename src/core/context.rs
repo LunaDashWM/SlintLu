@@ -40,6 +40,9 @@ pub(crate) struct Context {
     pub clipboard_history: crate::clipboard::ClipboardHistory,
     pub fractional_scaling: Option<crate::window::scale::FractionalScaling>,
     pub background_effects: Option<crate::window::background_effect::BackgroundEffects>,
+    pub text_inputs: Option<crate::input::text_input::TextInputManager>,
+    /// The first seat's text input (input methods), once the seat is known.
+    pub text_input: RefCell<Option<Rc<crate::input::text_input::TextInput>>>,
     pub idle: crate::idle::IdleState,
     pub renderer: RendererKind,
     /// Renderers that already failed for some window: later failures are logged at debug level.

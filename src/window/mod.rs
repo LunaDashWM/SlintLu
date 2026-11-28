@@ -57,6 +57,8 @@ pub struct WaylandWindow {
     scaling: Option<scale::SurfaceScaling>,
     /// Background blur object, created the first time a panel asks for blur.
     blur: RefCell<Option<background_effect::SurfaceBlur>>,
+    /// The focused text field's state while it wants the input method.
+    ime: RefCell<Option<i_slint_core::window::InputMethodProperties>>,
 }
 
 impl WaylandWindow {
@@ -80,6 +82,7 @@ impl WaylandWindow {
                 frame: FrameState { scale: Cell::new(1.0), ..Default::default() },
                 scaling,
                 blur: RefCell::default(),
+                ime: RefCell::default(),
             }
         });
         ctx.windows.borrow_mut().push(Rc::downgrade(&this));

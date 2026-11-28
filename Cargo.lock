@@ -4073,6 +4073,7 @@ dependencies = [
  "fontdb",
  "futures-channel",
  "futures-util",
+ "i-slint-core",
  "image",
  "khronos-egl",
  "libc",

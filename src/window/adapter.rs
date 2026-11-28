@@ -1,9 +1,29 @@
 //! The [`WindowAdapter`] trait implementation.
 
+use i_slint_core::window::{InputMethodRequest, WindowAdapterInternal};
 use slint::PhysicalSize;
 use slint::platform::{PlatformError, Renderer, WindowAdapter, WindowProperties};
 
 use super::WaylandWindow;
+
+impl WaylandWindow {
+    /// The focused text field's state while it wants the input method.
+    pub(crate) fn input_method_field(&self) -> Option<i_slint_core::window::InputMethodProperties> {
+        self.ime.borrow().clone()
+    }
+}
+
+impl WindowAdapterInternal for WaylandWindow {
+    fn input_method_request(&self, request: InputMethodRequest) {
+        let props = match request {
+            InputMethodRequest::Enable(props) | InputMethodRequest::Update(props) => Some(props),
+            InputMethodRequest::Disable => None,
+            _ => return,
+        };
+        crate::input::text_input::field_changed(&self.ctx, self, props.as_ref());
+        *self.ime.borrow_mut() = props;
+    }
+}
 
 impl WindowAdapter for WaylandWindow {
     fn window(&self) -> &slint::Window {
@@ -27,6 +47,10 @@ impl WindowAdapter for WaylandWindow {
 
     fn renderer(&self) -> &dyn Renderer {
         self.renderer.as_slint()
+    }
+
+    fn internal(&self, _: i_slint_core::InternalToken) -> Option<&dyn WindowAdapterInternal> {
+        Some(self)
     }
 
     fn request_redraw(&self) {
