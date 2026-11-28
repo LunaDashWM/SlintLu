@@ -31,8 +31,10 @@ use crate::window::WaylandWindow;
 /// The protocol's limit for the surrounding text.
 const MAX_SURROUNDING: usize = 4000;
 
+type ComposingListener = Rc<dyn Fn(bool)>;
+
 thread_local! {
-    static COMPOSING_LISTENERS: RefCell<Vec<Rc<dyn Fn(bool)>>> = const { RefCell::new(Vec::new()) };
+    static COMPOSING_LISTENERS: RefCell<Vec<ComposingListener>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Calls `listener` whenever an input method starts or stops composing text (pre-edit text
