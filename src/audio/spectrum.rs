@@ -174,10 +174,8 @@ impl SpectrumCapture {
             let mut bytes = vec![0u8; HOP * 4];
             let mut silent = false;
             while still.load(Ordering::Relaxed) && stdout.read_exact(&mut bytes).is_ok() {
-                let samples: Vec<f32> = bytes
-                    .chunks_exact(4)
-                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                    .collect();
+                let samples: Vec<f32> =
+                    bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
                 let levels = analyzer.push(&samples);
                 let quiet = levels.iter().all(|l| *l < 0.004);
                 if !(quiet && silent) {
