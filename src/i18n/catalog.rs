@@ -1,5 +1,6 @@
 //! Turning a directory of `.po` files into a gettext locale tree.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -15,13 +16,18 @@ pub struct CompiledCatalogs {
 }
 
 /// Compiles `<source>/<lang>.po` (or `<source>/<lang>/LC_MESSAGES/*.po`) into
-/// `<target>/<lang>/LC_MESSAGES/<domain>.mo`.
+/// `<target>/<hash>/<lang>/LC_MESSAGES/<domain>.mo`, where `<hash>` names the compiled
+/// content. gettext maps `.mo` files into memory and keeps them: a file rewritten in place
+/// would change (or shrink) under it and crash the process on the next lookup, and a file
+/// it already read would never be read again. So new translations go into a directory of
+/// their own, written whole and renamed into place, and older ones are removed (unlinking
+/// leaves the mappings intact).
 pub fn compile_catalogs(
     source: &Path,
     target: &Path,
     domain: &str,
 ) -> io::Result<CompiledCatalogs> {
-    let mut languages = Vec::new();
+    let mut catalogs = Vec::new();
     for entry in std::fs::read_dir(source)? {
         let path = entry?.path();
         let (language, po_file) = if path.extension().is_some_and(|e| e == "po") {
@@ -42,15 +48,32 @@ pub fn compile_catalogs(
         } else {
             continue;
         };
-
         let messages = po::parse_po(&std::fs::read_to_string(&po_file)?);
-        let out_dir = target.join(&language).join("LC_MESSAGES");
-        std::fs::create_dir_all(&out_dir)?;
-        std::fs::write(out_dir.join(format!("{domain}.mo")), mo::write_mo(&messages))?;
-        languages.push(language);
+        catalogs.push((language, mo::write_mo(&messages)));
     }
-    languages.sort();
-    Ok(CompiledCatalogs { locale_dir: target.to_path_buf(), languages })
+    catalogs.sort();
+
+    let mut hasher = DefaultHasher::new();
+    catalogs.hash(&mut hasher);
+    let name = format!("{:016x}", hasher.finish());
+    let locale_dir = target.join(&name);
+    if !locale_dir.is_dir() {
+        let partial = target.join(format!("{name}.{}.part", std::process::id()));
+        let _ = std::fs::remove_dir_all(&partial);
+        for (language, mo) in &catalogs {
+            let out_dir = partial.join(language).join("LC_MESSAGES");
+            std::fs::create_dir_all(&out_dir)?;
+            std::fs::write(out_dir.join(format!("{domain}.mo")), mo)?;
+        }
+        std::fs::create_dir_all(&partial)?;
+        std::fs::rename(&partial, &locale_dir)?;
+    }
+    for entry in std::fs::read_dir(target)?.flatten() {
+        if entry.file_name() != name.as_str() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+    Ok(CompiledCatalogs { locale_dir, languages: catalogs.into_iter().map(|(l, _)| l).collect() })
 }
 
 #[cfg(test)]
@@ -69,7 +92,22 @@ mod tests {
 
         let compiled = compile_catalogs(source.path(), target.path(), "slintlu").unwrap();
         assert_eq!(compiled.languages, vec!["de", "zh_TW"]);
-        assert!(target.path().join("de/LC_MESSAGES/slintlu.mo").is_file());
-        assert!(target.path().join("zh_TW/LC_MESSAGES/slintlu.mo").is_file());
+        assert!(compiled.locale_dir.join("de/LC_MESSAGES/slintlu.mo").is_file());
+        assert!(compiled.locale_dir.join("zh_TW/LC_MESSAGES/slintlu.mo").is_file());
+    }
+
+    #[test]
+    fn changed_translations_get_a_new_directory_and_old_ones_go() {
+        let source = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        std::fs::write(source.path().join("de.po"), "msgid \"Hi\"\nmsgstr \"Hallo\"\n").unwrap();
+        let first = compile_catalogs(source.path(), target.path(), "slintlu").unwrap();
+        // The same content keeps its directory (and gettext's mapping of it).
+        assert_eq!(compile_catalogs(source.path(), target.path(), "slintlu").unwrap(), first);
+        std::fs::write(source.path().join("de.po"), "msgid \"Hi\"\nmsgstr \"Servus\"\n").unwrap();
+        let second = compile_catalogs(source.path(), target.path(), "slintlu").unwrap();
+        assert_ne!(first.locale_dir, second.locale_dir);
+        assert!(!first.locale_dir.exists());
+        assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 1);
     }
 }
