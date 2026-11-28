@@ -56,7 +56,7 @@ pollster = { version = "1.0", optional = true }
 slint-interpreter = { version = "~1.18", default-features = false, features = ["std", "compat-1-2", "display-diagnostics"], optional = true }
 clap = { version = "4", features = ["derive", "env"], optional = true }
 env_logger = { version = "0.11", optional = true }
-notify = { version = "8", default-features = false, optional = true }
+notify = { version = "9", default-features = false, optional = true }
 signal-hook = { version = "0.4", default-features = false, features = ["iterator"], optional = true }
 
 [lints.rust]
