@@ -688,6 +688,7 @@ A key the compositor binds (LunaDash): its mode ("normal", or "overview" while t
 | `artist` | `string` |  |  |
 | `album` | `string` |  |  |
 | `art-url` | `string` |  | file:// or https:// URL of the cover art. |
+| `art-path` | `string` |  | The cover art as a local file (for Files.shaped and the like): the player's own, or one downloaded from the web, "" until it has arrived. |
 | `art` | `image` |  | The cover art when it is a local file. |
 | `playing` | `bool` |  |  |
 | `paused` | `bool` |  |  |

@@ -79,9 +79,72 @@ pub fn user_dir(name: &str) -> Option<PathBuf> {
     (path.is_dir() && path != home).then_some(path)
 }
 
-/// Decodes an image of any [`IMAGE_EXTENSIONS`] format. Blocking.
+/// Decodes an image of any [`IMAGE_EXTENSIONS`] format, told by its content rather than its
+/// name (players' cover art often has no extension). Blocking.
 pub fn decode(path: &Path) -> Result<image::RgbaImage, String> {
-    image::open(path).map(|i| i.into_rgba8()).map_err(|e| format!("{}: {e}", path.display()))
+    open_image(path).map(|i| i.into_rgba8())
+}
+
+fn open_image(path: &Path) -> Result<image::DynamicImage, String> {
+    let error = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    image::ImageReader::open(path)
+        .map_err(|e| error(&e))?
+        .with_guessed_format()
+        .map_err(|e| error(&e))?
+        .decode()
+        .map_err(|e| error(&e))
+}
+
+/// How many pictures [`download`] keeps.
+const DOWNLOADS_KEPT: usize = 64;
+
+/// Where [`download`] keeps the picture at `url`.
+pub fn downloaded_path(url: &str) -> PathBuf {
+    let mut hasher = DefaultHasher::new();
+    url.hash(&mut hasher);
+    cache_dir().with_file_name("downloads").join(format!("{:016x}", hasher.finish()))
+}
+
+/// Downloads a picture from the web (cover art) to [`downloaded_path`] with `curl`, keeping
+/// the newest few. Blocking.
+pub fn download(url: &str) -> Result<PathBuf, String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(format!("not a web address: {url}"));
+    }
+    let target = downloaded_path(url);
+    if target.is_file() {
+        return Ok(target);
+    }
+    let dir = target.parent().ok_or("no download directory")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let partial = target.with_extension(format!("{}.part", std::process::id()));
+    let status = std::process::Command::new("curl")
+        .args(["--fail", "--silent", "--location"])
+        .args(["--max-time", "20", "--max-filesize", "20000000"])
+        .arg("--output")
+        .arg(&partial)
+        .arg("--")
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("curl: {e}"))?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&partial);
+        return Err(format!("curl could not download {url} ({status})"));
+    }
+    std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
+    // The oldest go.
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        let mut files: Vec<_> = entries
+            .flatten()
+            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+            .collect();
+        files.sort();
+        for (_, old) in files.iter().rev().skip(DOWNLOADS_KEPT) {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+    Ok(target)
 }
 
 /// Expands a leading `~` to the home directory; `file://` URIs become paths.
@@ -162,7 +225,7 @@ fn thumbnail_in(cache: &Path, path: &Path, size: u32) -> Result<PathBuf, String>
     if FileKind::of(path) == FileKind::Video {
         video_frame(path, size, &partial)?;
     } else {
-        let image = image::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let image = open_image(path)?;
         let thumb = image.thumbnail(size, size);
         thumb.save_with_format(&partial, image::ImageFormat::Png).map_err(|e| e.to_string())?;
     }

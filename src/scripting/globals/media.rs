@@ -1,5 +1,7 @@
 //! The `Media` global (MPRIS media players).
 
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use slint_interpreter::Value;
@@ -8,6 +10,46 @@ use slintlu::dbus::mpris::{MediaCommand, MediaPlayer, MediaState, Mpris};
 use super::worker::{run_action, spawn_watcher};
 use crate::scripting::bridge::{list_value, number_arg, string, string_arg, struct_value};
 use crate::scripting::{ShellHost, host};
+
+thread_local! {
+    /// The players last published, published again once a cover arrives.
+    static LAST: RefCell<Option<MediaState>> = const { RefCell::new(None) };
+    /// Covers being downloaded, so each is asked for once.
+    static FETCHING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+}
+
+/// The cover art as a local file: the player's own (file://), or one downloaded from the web
+/// (https://), which is fetched in the background the first time and is "" until it arrives.
+fn art_path(url: &str) -> String {
+    if let Some(path) = slintlu::util::uri::file_uri_path(url) {
+        return path.to_string_lossy().into_owned();
+    }
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return String::new();
+    }
+    let target = slintlu::files::downloaded_path(url);
+    if target.is_file() {
+        return target.to_string_lossy().into_owned();
+    }
+    if FETCHING.with(|f| f.borrow_mut().insert(url.to_string())) {
+        let url = url.to_string();
+        std::thread::spawn(move || {
+            let downloaded = slintlu::files::download(&url);
+            host::post(move |host| {
+                FETCHING.with(|f| f.borrow_mut().remove(&url));
+                match downloaded {
+                    Ok(_) => {
+                        if let Some(state) = LAST.with(|l| l.borrow().clone()) {
+                            publish(host, &state);
+                        }
+                    }
+                    Err(e) => log::info!("media: no cover art: {e}"),
+                }
+            });
+        });
+    }
+    String::new()
+}
 
 fn player(p: Option<&MediaPlayer>) -> Value {
     let p = p.cloned().unwrap_or_default();
@@ -18,6 +60,7 @@ fn player(p: Option<&MediaPlayer>) -> Value {
         ("artist", string(&p.artist)),
         ("album", string(&p.album)),
         ("art-url", string(&p.art_url)),
+        ("art-path", string(art_path(&p.art_url))),
         (
             "art",
             Value::Image(match slintlu::util::uri::file_uri_path(&p.art_url) {
@@ -35,6 +78,7 @@ fn player(p: Option<&MediaPlayer>) -> Value {
 }
 
 fn publish(host: &ShellHost, state: &MediaState) {
+    LAST.with(|l| *l.borrow_mut() = Some(state.clone()));
     host.set_global("Media", "player", player(state.active()));
     host.set_global("Media", "players", list_value(state.players.iter().map(|p| player(Some(p)))));
 }

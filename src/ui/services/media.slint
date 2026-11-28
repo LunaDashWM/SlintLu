@@ -6,6 +6,9 @@ export struct MediaPlayerInfo {
     album: string,
     // file:// or https:// URL of the cover art.
     art-url: string,
+    // The cover art as a local file (for Files.shaped and the like): the player's own, or one
+    // downloaded from the web, "" until it has arrived.
+    art-path: string,
     // The cover art when it is a local file.
     art: image,
     playing: bool,
