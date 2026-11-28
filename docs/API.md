@@ -502,6 +502,12 @@ Machine statistics, refreshed every two seconds.
 | `upload-history` | `[float]` | read |  |
 | `network-peak` | `float` | read |  |
 | `network-peak-text` | `string` | read |  |
+| `load-average` | `[float]` | read | The load average over 1, 5 and 15 minutes. |
+| `processes` | `[ProcessInfo]` | read | Processes, for a task manager: listing them reads a file per process, so they are only sampled while watched (watch-processes). The busiest 60 (kernel threads left out), and how many processes and threads there are, and how many are running. |
+| `tasks` | `int` | read |  |
+| `threads` | `int` | read |  |
+| `running` | `int` | read |  |
+| `watch-processes(order: string)` | callback | call | Starts listing processes by "cpu" or "memory", the biggest first; "" stops. |
 
 ### Theme
 
@@ -533,6 +539,7 @@ The colour theme: a built-in palette (or pywal colours) chosen by the desktop's 
 | `set-mode(mode: string)` | callback | call | "auto" (follow the desktop), "dark" or "light", for this session. |
 | `set-palette(name: string)` | callback | call | Uses a palette for the current mode, for this session. |
 | `fonts` | `[string]` | read | Installed font families, sorted; filled in shortly after start. |
+| `monospace-font` | `string` | read | The desktop's monospace family (fontconfig's "monospace"), for numbers in columns; empty until known. |
 | `set-font-family(family: string)` | callback | call | Uses this font family for this session; "" goes back to theme.json's or the desktop's. |
 | `search-fonts(query: string, limit: int)` | callback → `[string]` | call | Installed families containing every word of the query, names starting with it first. |
 
@@ -728,6 +735,23 @@ What a PanelWindow reports to the runtime. Set the PanelWindow properties instea
 | `background-blur` | `bool` |  |  |
 | `show-on` | `[string]` |  |  |
 | `shown` | `bool` |  |  |
+
+### ProcessInfo
+
+A process, as System.processes lists it.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `pid` | `int` |  |  |
+| `user` | `string` |  |  |
+| `name` | `string` |  | The executable's name ("firefox"), and the whole command line. |
+| `command` | `string` |  |  |
+| `state` | `string` |  | "R" running, "S" sleeping, "D" waiting on a disk, "Z" zombie, … |
+| `cpu` | `float` |  | Processor use over the last two seconds in cores (1.5: one and a half cores busy), and resident memory in 0..1 of the machine's and as text ("700M"). |
+| `memory` | `float` |  |  |
+| `memory-text` | `string` |  |  |
+| `threads` | `int` |  |  |
+| `time` | `string` |  | Processor time since it started, as top shows it ("4:05.32"). |
 
 ### Screen
 

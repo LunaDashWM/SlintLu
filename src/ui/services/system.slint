@@ -3,6 +3,25 @@ export struct Temperature {
     celsius: float,
 }
 
+// A process, as System.processes lists it.
+export struct ProcessInfo {
+    pid: int,
+    user: string,
+    // The executable's name ("firefox"), and the whole command line.
+    name: string,
+    command: string,
+    // "R" running, "S" sleeping, "D" waiting on a disk, "Z" zombie, …
+    state: string,
+    // Processor use over the last two seconds in cores (1.5: one and a half cores busy), and
+    // resident memory in 0..1 of the machine's and as text ("700M").
+    cpu: float,
+    memory: float,
+    memory-text: string,
+    threads: int,
+    // Processor time since it started, as top shows it ("4:05.32").
+    time: string,
+}
+
 // Machine statistics, refreshed every two seconds.
 export global System {
     // Utilisation in 0..1.
@@ -62,6 +81,17 @@ export global System {
     in property <[float]> upload-history;
     in property <float> network-peak;
     in property <string> network-peak-text;
+    // The load average over 1, 5 and 15 minutes.
+    in property <[float]> load-average;
+    // Processes, for a task manager: listing them reads a file per process, so they are only
+    // sampled while watched (watch-processes). The busiest 60 (kernel threads left out), and
+    // how many processes and threads there are, and how many are running.
+    in property <[ProcessInfo]> processes;
+    in property <int> tasks;
+    in property <int> threads;
+    in property <int> running;
+    // Starts listing processes by "cpu" or "memory", the biggest first; "" stops.
+    callback watch-processes(order: string);
 }
 
 // The system battery, if any.

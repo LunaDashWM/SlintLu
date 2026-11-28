@@ -41,6 +41,34 @@ pub fn duration(value: Duration) -> String {
     }
 }
 
+/// Short sizes as task managers show them: `1536` → `"1.5K"`, `734_003_200` → `"700M"`.
+pub fn bytes_short(value: u64) -> String {
+    const UNITS: [&str; 6] = ["B", "K", "M", "G", "T", "P"];
+    let mut size = value as f64;
+    let mut unit = 0;
+    while size >= 1024.0 && unit < UNITS.len() - 1 {
+        size /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 || size >= 10.0 {
+        format!("{size:.0}{}", UNITS[unit])
+    } else {
+        format!("{size:.1}{}", UNITS[unit])
+    }
+}
+
+/// Processor time the way `top` and `htop` show it: `"4:05.32"` (minutes, seconds and
+/// hundredths), or `"2h13:05"` from an hour on.
+pub fn cpu_time(value: Duration) -> String {
+    let centis = value.as_millis() / 10;
+    let seconds = centis / 100;
+    if seconds < 3600 {
+        format!("{}:{:02}.{:02}", seconds / 60, seconds % 60, centis % 100)
+    } else {
+        format!("{}h{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,6 +85,15 @@ mod tests {
         assert_eq!(rate(999.0), "999 B/s");
         assert_eq!(rate(1_200_000.0), "1.2 MB/s");
         assert_eq!(rate(-5.0), "0 B/s");
+    }
+
+    #[test]
+    fn formats_short_sizes_and_cpu_times() {
+        assert_eq!(bytes_short(512), "512B");
+        assert_eq!(bytes_short(1536), "1.5K");
+        assert_eq!(bytes_short(734_003_200), "700M");
+        assert_eq!(cpu_time(Duration::from_millis(245_320)), "4:05.32");
+        assert_eq!(cpu_time(Duration::from_secs(7985)), "2h13:05");
     }
 
     #[test]

@@ -118,8 +118,10 @@ pub fn install(host: &Rc<ShellHost>) {
         .name("slintlu-fonts".into())
         .spawn(|| {
             let families = fonts::families();
+            let monospace = fonts::monospace(&families);
             host::post(move |host| {
                 host.set_global("Theme", "fonts", list_value(families.iter().map(string)));
+                host.set_global("Theme", "monospace-font", string(monospace));
                 STATE.with(|s| s.borrow_mut().fonts = families);
             });
         })

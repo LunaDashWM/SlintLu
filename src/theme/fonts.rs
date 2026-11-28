@@ -22,6 +22,21 @@ pub fn families() -> Vec<String> {
     names
 }
 
+/// The family fontconfig picks for "monospace" when it is installed, else the first installed
+/// family with "Mono" in its name; empty without either. Runs `fc-match`, so call it off the
+/// UI thread.
+pub fn monospace(families: &[String]) -> String {
+    std::process::Command::new("fc-match")
+        .args(["-f", "%{family[0]}", "monospace"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .filter(|family| families.iter().any(|f| f.eq_ignore_ascii_case(family)))
+        .or_else(|| families.iter().find(|f| f.to_lowercase().contains("mono")).cloned())
+        .unwrap_or_default()
+}
+
 /// The families whose name contains every word of `query` (any case), names starting with the
 /// query first; an empty query lists them all. At most `limit`.
 pub fn matching<'a>(families: &'a [String], query: &str, limit: usize) -> Vec<&'a String> {

@@ -9,15 +9,20 @@ use std::time::Duration;
 
 use slint::{Timer, TimerMode};
 use slint_interpreter::Value;
-use slintlu::system::{self, BatteryState, CpuSampler, GpuSample, GpuSampler, NetworkSampler};
+use slintlu::system::{
+    self, BatteryState, CpuSampler, GpuSample, GpuSampler, NetworkSampler, ProcessOrder,
+    ProcessSampler, Processes,
+};
 use slintlu::util::format;
 
-use crate::scripting::bridge::{list_value, string, struct_value};
+use crate::scripting::bridge::{list_value, string, string_arg, struct_value};
 use crate::scripting::{ShellHost, host};
 
 const INTERVAL: Duration = Duration::from_secs(2);
 /// One minute of samples.
 const HISTORY: usize = 30;
+/// How many processes System.processes lists.
+const PROCESSES: usize = 60;
 
 /// The latest samples, oldest first.
 struct History(VecDeque<f64>);
@@ -52,6 +57,8 @@ struct Samplers {
     memory_history: History,
     download_history: History,
     upload_history: History,
+    /// While a shell watches processes: the sampler and the order asked for.
+    processes: Option<(ProcessSampler, ProcessOrder)>,
 }
 
 fn number(value: impl Into<f64>) -> Value {
@@ -111,6 +118,14 @@ fn poll(host: &ShellHost, samplers: &mut Samplers) {
     host.set_global("System", "network-peak", number(peak));
     host.set_global("System", "network-peak-text", string(format::rate(peak)));
     host.set_global("System", "uptime", string(format::duration(system::uptime())));
+    host.set_global(
+        "System",
+        "load-average",
+        list_value(system::load_average().into_iter().map(number)),
+    );
+    if let Some((sampler, order)) = &mut samplers.processes {
+        publish_processes(host, &sampler.sample(*order, PROCESSES), memory.total);
+    }
 
     let battery = system::batteries().into_iter().next();
     host.set_global("Battery", "available", Value::Bool(battery.is_some()));
@@ -133,6 +148,50 @@ fn poll(host: &ShellHost, samplers: &mut Samplers) {
             ),
         );
     }
+}
+
+fn publish_processes(host: &ShellHost, processes: &Processes, memory_total: u64) {
+    let share =
+        |bytes: u64| if memory_total == 0 { 0.0 } else { bytes as f64 / memory_total as f64 };
+    host.set_global(
+        "System",
+        "processes",
+        list_value(processes.list.iter().map(|p| {
+            struct_value([
+                ("pid", number(p.pid)),
+                ("user", string(&p.user)),
+                ("name", string(&p.name)),
+                ("command", string(&p.command)),
+                ("state", string(p.state.to_string())),
+                ("cpu", number(p.cpu)),
+                ("memory", number(share(p.memory))),
+                ("memory-text", string(format::bytes_short(p.memory))),
+                ("threads", number(p.threads)),
+                ("time", string(format::cpu_time(p.cpu_time))),
+            ])
+        })),
+    );
+    host.set_global("System", "tasks", number(processes.tasks as f64));
+    host.set_global("System", "threads", number(processes.threads as f64));
+    host.set_global("System", "running", number(processes.running as f64));
+}
+
+/// System.watch-processes: starts (or changes the order of) or stops the process list.
+fn watch_processes(host: &ShellHost, samplers: &mut Samplers, order: &str) {
+    let order = match order {
+        "cpu" => ProcessOrder::Cpu,
+        "memory" => ProcessOrder::Memory,
+        _ => {
+            samplers.processes = None;
+            host.set_global("System", "processes", list_value([]));
+            return;
+        }
+    };
+    let (sampler, current) =
+        samplers.processes.get_or_insert_with(|| (ProcessSampler::new(), order));
+    *current = order;
+    // Without a previous sample every share is zero; the next poll fills them in.
+    publish_processes(host, &sampler.sample(order, PROCESSES), system::memory().total);
 }
 
 fn publish_gpu(host: &ShellHost, sample: Option<GpuSample>, history: &History) {
@@ -215,8 +274,18 @@ pub fn install(host: &Rc<ShellHost>) {
     host.set_global("System", "os", string(&info.os));
     publish_hardware(host);
 
-    let samplers = RefCell::new(Samplers::default());
+    let samplers = Rc::new(RefCell::new(Samplers::default()));
     poll(host, &mut samplers.borrow_mut());
+    let watched = samplers.clone();
+    host.on_callback(
+        "System",
+        "watch-processes",
+        Rc::new(move |args| {
+            let order = string_arg(args, 0).unwrap_or_default();
+            host::with(|host| watch_processes(host, &mut watched.borrow_mut(), &order));
+            Value::Void
+        }),
+    );
     let weak = Rc::downgrade(host);
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, INTERVAL, move || {
