@@ -95,6 +95,19 @@ impl WindowRenderer {
         }
     }
 
+    /// Prepares the first frame off screen where the renderer keeps something from it (the
+    /// GPU renderers' glyphs, images and cached layers); false where it would not.
+    pub fn warm_up(&self, width: u32, height: u32) -> Result<bool, String> {
+        match self {
+            #[cfg(feature = "vulkan")]
+            Self::Vulkan(window) => window.warm_up(width, height).map(|()| true),
+            // FemtoVG on OpenGL only draws into the window's own surface (which would map it),
+            // and the software renderer keeps nothing.
+            #[allow(unreachable_patterns)]
+            _ => Ok(false),
+        }
+    }
+
     /// Draws a frame of `width`×`height` physical pixels and commits the surface.
     pub fn render(
         &self,

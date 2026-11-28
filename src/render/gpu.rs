@@ -231,6 +231,22 @@ impl GpuWindow {
         }
     }
 
+    /// Draws a frame into a texture of its own and throws it away: FemtoVG keeps the glyphs,
+    /// images and cached layers it made, so the first frame on screen is quick.
+    pub fn warm_up(&self, width: u32, height: u32) -> Result<(), String> {
+        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("slintlu warm-up"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        self.renderer.render_to_texture(&texture).map_err(|e| e.to_string())
+    }
+
     pub fn render(&self, width: u32, height: u32) -> Result<(), String> {
         if self.configured_size.get() != (width, height) {
             self.configure(width, height);

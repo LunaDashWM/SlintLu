@@ -170,6 +170,16 @@ impl ShellWindow {
         }
     }
 
+    /// Draws a hidden panel once off screen so showing it later starts with a quick frame
+    /// (GPU renderers only).
+    pub fn warm_up(&self) {
+        match self {
+            Self::Wayland(w) => w.warm_up(),
+            #[cfg(feature = "x11")]
+            Self::X11(_) => {}
+        }
+    }
+
     /// The current role.
     pub fn role(&self) -> SurfaceRole {
         match self {

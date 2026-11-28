@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use slint::ComponentHandle;
 use slint_interpreter::{ComponentDefinition, ComponentInstance, Value};
@@ -65,6 +66,27 @@ pub fn post(f: impl FnOnce(&Rc<ShellHost>) + Send + 'static) {
     });
 }
 
+/// How long after loading the warm-up starts, and the pause between two windows.
+const WARM_UP_DELAY: Duration = Duration::from_secs(2);
+const WARM_UP_STEP: Duration = Duration::from_millis(150);
+
+fn warm_up_next(mut pending: Vec<slint::Weak<ComponentInstance>>, delay: Duration) {
+    slint::Timer::single_shot(delay, move || {
+        while let Some(weak) = pending.pop() {
+            if let Some(instance) = weak.upgrade()
+                && let Some(window) = slintlu::window_for(instance.window())
+                && !window.is_shown()
+            {
+                window.warm_up();
+                break;
+            }
+        }
+        if !pending.is_empty() {
+            warm_up_next(pending, WARM_UP_STEP);
+        }
+    });
+}
+
 impl ShellHost {
     /// Creates the host and makes it reachable through [`with`] and [`post`].
     pub fn install(config: PathBuf) -> Rc<Self> {
@@ -107,7 +129,15 @@ impl ShellHost {
         *self.definitions.borrow_mut() = definitions;
         self.instantiate();
         super::globals::refresh(self);
+        self.warm_up_later();
         true
+    }
+
+    /// Once the shell has settled, draws each hidden panel once off screen, one per tick, so
+    /// opening one for the first time does not start with a long frame.
+    fn warm_up_later(&self) {
+        let pending = self.entries.borrow().iter().map(|e| e.instance.as_weak()).collect();
+        warm_up_next(pending, WARM_UP_DELAY);
     }
 
     /// Publishes a global property value to all windows, now and after reloads.
@@ -317,7 +347,7 @@ impl ShellHost {
         }
         // Triggers the windows' `ready` callback once the instance is registered and shown.
         let weak = instance.as_weak();
-        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        slint::Timer::single_shot(Duration::ZERO, move || {
             if let Some(instance) = weak.upgrade() {
                 bridge::apply_property(&instance, "SlintLuRuntime", "ready", Value::Bool(true));
             }
