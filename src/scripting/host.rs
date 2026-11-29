@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use i_slint_core::properties::ChangeTracker;
 use slint::ComponentHandle;
 use slint_interpreter::{ComponentDefinition, ComponentInstance, Value};
 use slintlu::{OutputInfo, SurfaceRole};
@@ -365,6 +366,15 @@ impl ShellHost {
         if let Some(output) = output {
             bridge::apply_property(&instance, "Shell", "screen", bridge::screen_value(output));
         }
+        if let Some(window) = slintlu::window_for(instance.window()) {
+            let renderer = bridge::string(window.renderer_kind().as_str());
+            bridge::apply_property(&instance, "Shell", "renderer", renderer);
+        }
+        // The window described itself when it was created, before any of this was set. Let it
+        // do so again before that is read. Left pending, the change would be handled inside
+        // `show`, before it maps the window: a panel that is not to be shown would hide first
+        // and be mapped after all, and while no other is shown, hiding it quits the event loop.
+        ChangeTracker::run_change_handlers();
         // Triggers the windows' `ready` callback once the instance is registered and shown.
         let weak = instance.as_weak();
         slint::Timer::single_shot(Duration::ZERO, move || {
@@ -381,12 +391,6 @@ impl ShellHost {
             SurfaceRole::Layer(slintlu::LayerConfig { output: Some(output), ..spec.layer.clone() })
         };
         window.set_role(role(&spec));
-        bridge::apply_property(
-            &instance,
-            "Shell",
-            "renderer",
-            bridge::string(window.renderer_kind().as_str()),
-        );
 
         // Follow later changes of the panel's properties (anchors, layer, `shown` …).
         let weak = instance.as_weak();
@@ -427,12 +431,6 @@ impl ShellHost {
     fn show_floating(&self, name: &str, instance: ComponentInstance, app_id: String) {
         if let Some(window) = slintlu::window_for(instance.window()) {
             window.set_role(SurfaceRole::Toplevel { app_id });
-            bridge::apply_property(
-                &instance,
-                "Shell",
-                "renderer",
-                bridge::string(window.renderer_kind().as_str()),
-            );
         }
         if let Err(e) = instance.show() {
             log::error!("cannot show {name}: {e}");
@@ -442,5 +440,43 @@ impl ShellHost {
             output: None,
             instance,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use slint::platform::{Platform, PlatformError, WindowAdapter};
+
+    struct NoDisplay;
+
+    impl Platform for NoDisplay {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+            Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+        }
+    }
+
+    #[test]
+    fn a_new_panel_is_described_by_what_the_services_say() {
+        slint::platform::set_platform(Box::new(NoDisplay)).unwrap();
+        let library = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui/slintlu.slint");
+        let mut compiler = slint_interpreter::Compiler::new();
+        compiler.set_library_paths([("slintlu".into(), library.into())].into());
+        let source = r#"
+            import { PanelWindow, SlintLuRuntime, Store } from "@slintlu";
+            export { SlintLuRuntime, Store }
+            export component Panel inherits PanelWindow {
+                shown: Store.get-string("edge", "top", Store.revision) != "left";
+            }
+        "#;
+        let compiled = pollster::block_on(compiler.build_from_source(source.into(), "".into()));
+        let definition = compiled.component("Panel").expect("the panel has errors");
+
+        let host = ShellHost::install("".into());
+        host.on_callback("Store", "get-string", Rc::new(|_| bridge::string("left")));
+        let instance = host.create(&definition, None).unwrap();
+        let WindowKind::Panel(spec) = panel::window_kind(&instance) else { panic!("no panel") };
+        assert!(!spec.shown);
     }
 }

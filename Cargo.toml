@@ -30,7 +30,8 @@ x11 = ["dep:x11rb"]
 fontdb = "0.24"
 slint = { version = "~1.18", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
 # Slint's backend interface beyond the public one, as its own backends use it: input method
-# composition (pre-edit and committed text). Always the version slint itself pins.
+# composition (pre-edit and committed text) and running pending `changed` handlers. Always the
+# version slint itself pins.
 i-slint-core = "~1.18"
 smithay-client-toolkit = { version = "0.21", default-features = false, features = ["calloop", "xkbcommon", "system"] }
 wayland-client = { version = "0.31", features = ["system"] }
