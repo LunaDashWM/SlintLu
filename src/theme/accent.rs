@@ -111,13 +111,6 @@ pub fn accent_of(rgba: &[u8]) -> Option<Color> {
     Some(from_lch(0.80, vividness.clamp(0.08, 0.14), hue))
 }
 
-/// The accent with a colour's hue, at the tone of those taken from pictures; greys stay grey.
-pub fn accent_like(Color(r, g, b): Color) -> Color {
-    let [_, x, y] = oklab(r, g, b);
-    let chroma = x.hypot(y);
-    from_lch(0.80, if chroma < 0.02 { chroma } else { chroma.clamp(0.06, 0.14) }, y.atan2(x))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,17 +132,6 @@ mod tests {
         let [_, pa, pb] = oklab(pink[0], pink[1], pink[2]);
         // Same hue as the pink, within a few degrees.
         assert!((b.atan2(a) - pb.atan2(pa)).abs() < 0.12);
-    }
-
-    #[test]
-    fn a_picked_colour_keeps_its_hue_at_a_light_tone() {
-        let navy = Color(20, 40, 120);
-        let Color(r, g, b) = accent_like(navy);
-        let ([l, x, y], [_, nx, ny]) = (oklab(r, g, b), oklab(navy.0, navy.1, navy.2));
-        assert!((l - 0.80).abs() < 0.01);
-        assert!((y.atan2(x) - ny.atan2(nx)).abs() < 0.12);
-        let Color(r, g, b) = accent_like(Color(40, 40, 40));
-        assert!(r.abs_diff(g) < 3 && g.abs_diff(b) < 3);
     }
 
     #[test]

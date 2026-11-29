@@ -38,9 +38,8 @@ export global Theme {
 
     // The colour a text like "#9ccbfb" names; transparent when it names none.
     pure callback color(text: string) -> color;
-    // The accent with a colour's hue ("#rrggbb" to "#rrggbb"), at a light tone that reads on
-    // dark surfaces like those Files.accent takes from pictures; greys stay grey.
-    pure callback accent-like(text: string) -> string;
+    // A colour as such a text, without its transparency.
+    pure callback hex(color: color) -> string;
 
     // Installed font families, sorted; filled in shortly after start.
     in property <[string]> fonts;

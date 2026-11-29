@@ -619,7 +619,7 @@ The colour theme: a built-in palette (or pywal colours) chosen by the desktop's 
 | `set-mode(mode: string)` | callback | call | "auto" (follow the desktop), "dark" or "light", for this session. |
 | `set-palette(name: string)` | callback | call | Uses a palette for the current mode, for this session. |
 | `color(text: string)` | callback → `color` | call | The colour a text like "#9ccbfb" names; transparent when it names none. |
-| `accent-like(text: string)` | callback → `string` | call | The accent with a colour's hue ("#rrggbb" to "#rrggbb"), at a light tone that reads on dark surfaces like those Files.accent takes from pictures; greys stay grey. |
+| `hex(color: color)` | callback → `string` | call | A colour as such a text, without its transparency. |
 | `fonts` | `[string]` | read | Installed font families, sorted; filled in shortly after start. |
 | `monospace-font` | `string` | read | The desktop's monospace family (fontconfig's "monospace"), for numbers in columns; empty until known. |
 | `set-font-family(family: string)` | callback | call | Uses this font family for this session; "" goes back to theme.json's or the desktop's. |

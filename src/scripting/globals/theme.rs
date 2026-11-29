@@ -124,10 +124,11 @@ pub fn install(host: &Rc<ShellHost>) {
     );
     host.on_callback(
         "Theme",
-        "accent-like",
+        "hex",
         Rc::new(|args| {
-            let named = string_arg(args, 0).and_then(|text| Color::parse(&text));
-            string(named.map_or_else(String::new, |c| theme::accent_like(c).into()))
+            let Some(Value::Brush(brush)) = args.first() else { return string("") };
+            let c = brush.color();
+            string(String::from(Color(c.red(), c.green(), c.blue())))
         }),
     );
 
