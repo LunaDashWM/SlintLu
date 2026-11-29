@@ -2,6 +2,7 @@
 
 use slint::LogicalSize;
 use slint::platform::WindowEvent;
+use smithay_client_toolkit::compositor::Region;
 use smithay_client_toolkit::shell::WaylandSurface;
 
 use super::WaylandWindow;
@@ -119,6 +120,7 @@ impl WaylandWindow {
                 config.exclusive_zone.resolve(config.anchors, width, height),
             );
             self.update_blur(config.background_blur, (width, height));
+            self.update_input(config.click_through);
         }
 
         if resized {
@@ -127,6 +129,18 @@ impl WaylandWindow {
             });
         }
         self.frame.dirty.set(true);
+    }
+
+    /// Takes the pointer everywhere or nowhere; applied with the next buffer commit.
+    fn update_input(&self, click_through: bool) {
+        if !click_through {
+            self.wl_surface.set_input_region(None);
+            return;
+        }
+        match Region::new(&self.ctx.compositor) {
+            Ok(empty) => self.wl_surface.set_input_region(Some(empty.wl_region())),
+            Err(e) => log::warn!("cannot create an input region: {e}"),
+        }
     }
 
     /// Sends the blur region for the configured size; applied with the next buffer commit.

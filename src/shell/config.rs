@@ -118,6 +118,8 @@ pub struct LayerConfig {
     pub keyboard: KeyboardMode,
     /// Ask the compositor to blur what is behind the surface (`ext-background-effect-v1`).
     pub background_blur: bool,
+    /// Let pointer input through to what is behind the surface.
+    pub click_through: bool,
     /// Wayland output (see [`crate::OutputInfo::id`]) to place the surface on, or the
     /// compositor's choice when `None`.
     ///
@@ -135,6 +137,7 @@ impl Default for LayerConfig {
             margins: Margins::default(),
             keyboard: KeyboardMode::None,
             background_blur: false,
+            click_through: false,
             output: None,
         }
     }

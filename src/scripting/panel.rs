@@ -126,6 +126,7 @@ pub fn spec_from_struct(settings: &Struct) -> PanelSpec {
             },
             keyboard,
             background_blur: bool_field(settings, "background-blur"),
+            click_through: bool_field(settings, "click-through"),
             output: None,
         },
         show_on: strings_field(settings, "show-on"),
@@ -160,6 +161,7 @@ mod tests {
             ("margin-top", Value::Number(8.0)),
             ("keyboard-mode", enum_value("KeyboardMode", "on-demand")),
             ("background-blur", Value::Bool(true)),
+            ("click-through", Value::Bool(true)),
             ("show-on", Value::Model(show_on)),
             ("shown", Value::Bool(false)),
         ]));
@@ -170,6 +172,7 @@ mod tests {
         assert_eq!(spec.layer.margins.top, 8);
         assert_eq!(spec.layer.keyboard, KeyboardMode::OnDemand);
         assert!(spec.layer.background_blur);
+        assert!(spec.layer.click_through);
         assert!(spec.shows_on("DP-1"));
         assert!(!spec.shows_on("HDMI-A-1"));
         assert!(!spec.shown);
