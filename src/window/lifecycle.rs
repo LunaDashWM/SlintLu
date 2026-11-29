@@ -234,6 +234,7 @@ impl WaylandWindow {
                 self.frame.preferred_size.get(),
                 self.frame.logical_size.get(),
             );
+            self.update_input(config.click_through);
             self.wl_surface.commit();
         }
     }
