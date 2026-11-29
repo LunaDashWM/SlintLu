@@ -1,0 +1,33 @@
+export struct WeatherDay {
+    year: int,
+    month: int,
+    day: int,
+    // See Weather.kind.
+    kind: string,
+    // In °C.
+    low: float,
+    high: float,
+}
+
+// The weather at a place, from open-meteo.com with `curl`; nothing is asked before `watch`.
+export global Weather {
+    // The rest is known.
+    in property <bool> available;
+    // The place that was found, in the language asked for.
+    in property <string> place;
+    // "clear", "partly-cloudy", "cloudy", "fog", "rain", "snow" or "storm".
+    in property <string> kind;
+    // In °C.
+    in property <float> temperature;
+    // In percent.
+    in property <float> humidity;
+    // Whether the sun is up there.
+    in property <bool> daylight;
+    // A week, today first.
+    in property <[WeatherDay]> days;
+    // Why it could not be asked for the last time, or "".
+    in property <string> error;
+    // Asks for the weather at a place (a town's name) now and every half hour. The name is
+    // looked up at open-meteo.com, and comes back in `language` ("en", "zh_TW", …); "" stops.
+    callback watch(place: string, language: string);
+}

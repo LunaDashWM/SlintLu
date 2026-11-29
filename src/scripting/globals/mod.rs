@@ -23,6 +23,7 @@ mod store;
 mod system;
 mod theme;
 mod tray;
+mod weather;
 mod worker;
 mod workspaces;
 
@@ -61,6 +62,7 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
     idle::install(host);
     hardware::install(host);
     tray::install(host);
+    weather::install(host);
     polkit::install(host);
     store::install(host);
     files::install(host);

@@ -2,7 +2,7 @@
 
 import { Theme } from "services/theme.slint";
 
-// One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, coffee, cpu, dashboard, diamond, disk, dock, document, download, edit, enter, ethernet, eye, eye-off, file, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, pipette, play, plus, power, previous, puzzle, reboot, screenshot, search, settings, shapes, shuffle, sleep, star, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
+// One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, cloud, cloud-moon, cloud-sun, coffee, cpu, dashboard, diamond, disk, dock, document, download, droplet, edit, enter, ethernet, eye, eye-off, file, fog, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, lock-open, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, pipette, play, plus, power, previous, puzzle, rain, reboot, screenshot, search, settings, shapes, shuffle, sleep, snow, star, storm, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
 export component Icon inherits Image {
     // The icon's file name in res/icons, without ".svg".
     in property <string> name;
@@ -32,6 +32,9 @@ export component Icon inherits Image {
         root.name == "clipboard" ? @image-url("res/icons/clipboard.svg") :
         root.name == "clock" ? @image-url("res/icons/clock.svg") :
         root.name == "close" ? @image-url("res/icons/close.svg") :
+        root.name == "cloud" ? @image-url("res/icons/cloud.svg") :
+        root.name == "cloud-moon" ? @image-url("res/icons/cloud-moon.svg") :
+        root.name == "cloud-sun" ? @image-url("res/icons/cloud-sun.svg") :
         root.name == "coffee" ? @image-url("res/icons/coffee.svg") :
         root.name == "cpu" ? @image-url("res/icons/cpu.svg") :
         root.name == "dashboard" ? @image-url("res/icons/dashboard.svg") :
@@ -40,12 +43,14 @@ export component Icon inherits Image {
         root.name == "dock" ? @image-url("res/icons/dock.svg") :
         root.name == "document" ? @image-url("res/icons/document.svg") :
         root.name == "download" ? @image-url("res/icons/download.svg") :
+        root.name == "droplet" ? @image-url("res/icons/droplet.svg") :
         root.name == "edit" ? @image-url("res/icons/edit.svg") :
         root.name == "enter" ? @image-url("res/icons/enter.svg") :
         root.name == "ethernet" ? @image-url("res/icons/ethernet.svg") :
         root.name == "eye" ? @image-url("res/icons/eye.svg") :
         root.name == "eye-off" ? @image-url("res/icons/eye-off.svg") :
         root.name == "file" ? @image-url("res/icons/file.svg") :
+        root.name == "fog" ? @image-url("res/icons/fog.svg") :
         root.name == "folder" ? @image-url("res/icons/folder.svg") :
         root.name == "globe" ? @image-url("res/icons/globe.svg") :
         root.name == "gpu" ? @image-url("res/icons/gpu.svg") :
@@ -58,6 +63,7 @@ export component Icon inherits Image {
         root.name == "layers" ? @image-url("res/icons/layers.svg") :
         root.name == "list" ? @image-url("res/icons/list.svg") :
         root.name == "lock" ? @image-url("res/icons/lock.svg") :
+        root.name == "lock-open" ? @image-url("res/icons/lock-open.svg") :
         root.name == "logout" ? @image-url("res/icons/logout.svg") :
         root.name == "maximize" ? @image-url("res/icons/maximize.svg") :
         root.name == "memory" ? @image-url("res/icons/memory.svg") :
@@ -77,6 +83,7 @@ export component Icon inherits Image {
         root.name == "power" ? @image-url("res/icons/power.svg") :
         root.name == "previous" ? @image-url("res/icons/previous.svg") :
         root.name == "puzzle" ? @image-url("res/icons/puzzle.svg") :
+        root.name == "rain" ? @image-url("res/icons/rain.svg") :
         root.name == "reboot" ? @image-url("res/icons/reboot.svg") :
         root.name == "screenshot" ? @image-url("res/icons/screenshot.svg") :
         root.name == "search" ? @image-url("res/icons/search.svg") :
@@ -84,7 +91,9 @@ export component Icon inherits Image {
         root.name == "shapes" ? @image-url("res/icons/shapes.svg") :
         root.name == "shuffle" ? @image-url("res/icons/shuffle.svg") :
         root.name == "sleep" ? @image-url("res/icons/sleep.svg") :
+        root.name == "snow" ? @image-url("res/icons/snow.svg") :
         root.name == "star" ? @image-url("res/icons/star.svg") :
+        root.name == "storm" ? @image-url("res/icons/storm.svg") :
         root.name == "sun" ? @image-url("res/icons/sun.svg") :
         root.name == "terminal" ? @image-url("res/icons/terminal.svg") :
         root.name == "text" ? @image-url("res/icons/text.svg") :

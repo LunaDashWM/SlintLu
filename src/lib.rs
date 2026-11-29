@@ -64,6 +64,7 @@ pub mod system;
 pub mod theme;
 pub mod time;
 pub mod util;
+pub mod weather;
 mod window;
 #[cfg(feature = "x11")]
 mod x11;
