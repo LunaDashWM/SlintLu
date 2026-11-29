@@ -14,8 +14,14 @@ const SIZE: usize = 2048;
 const HOP: usize = RATE / 30;
 const LOWEST_HZ: f32 = 40.0;
 const HIGHEST_HZ: f32 = 16_000.0;
-/// Bands quieter than this, relative to the loudest moment of late, read as silence.
-const FLOOR_DB: f32 = -60.0;
+/// Music loses about this much an octave; made up for, treble shows as much as bass.
+const TILT_DB: f32 = 3.0;
+/// Bands this much quieter than the loudest of late read as silence.
+const RANGE_DB: f32 = 42.0;
+/// The quietest "loudest of late": below it, noise is not blown up to fill the view.
+const LEAST_PEAK_DB: f32 = -45.0;
+/// Above 1, peaks stand out from what is around them.
+const CONTRAST: f32 = 1.6;
 
 /// In-place radix-2 FFT of `re`/`im` (their length a power of two).
 fn fft(re: &mut [f32], im: &mut [f32]) {
@@ -58,6 +64,8 @@ pub struct Analyzer {
     samples: Vec<f32>,
     /// FFT bins each band covers.
     ranges: Vec<(usize, usize)>,
+    /// What [`TILT_DB`] adds to each band.
+    tilt: Vec<f32>,
     levels: Vec<f32>,
     /// The loudest band of late in dB, decaying slowly: quiet music still fills the view.
     peak_db: f32,
@@ -81,13 +89,16 @@ impl Analyzer {
                 .collect(),
             samples: vec![0.0; SIZE],
             ranges,
+            tilt: (0..bands)
+                .map(|i| TILT_DB * (HIGHEST_HZ / LOWEST_HZ).log2() * i as f32 / bands as f32)
+                .collect(),
             levels: vec![0.0; bands],
-            peak_db: FLOOR_DB + 30.0,
+            peak_db: LEAST_PEAK_DB,
         }
     }
 
     /// Adds newly recorded samples and returns the levels over the latest `SIZE` samples.
-    pub fn push(&mut self, new: &[f32]) -> &[f32] {
+    pub fn push(&mut self, new: &[f32]) -> Vec<f32> {
         let keep = SIZE.saturating_sub(new.len());
         self.samples.drain(..SIZE - keep);
         self.samples.extend_from_slice(&new[new.len().saturating_sub(SIZE)..]);
@@ -97,24 +108,31 @@ impl Analyzer {
         let db: Vec<f32> = self
             .ranges
             .iter()
-            .map(|&(low, high)| {
+            .zip(&self.tilt)
+            .map(|(&(low, high), tilt)| {
                 let power = (low..high).map(|k| re[k] * re[k] + im[k] * im[k]).fold(0.0, f32::max);
-                10.0 * (power.max(1e-12) / (SIZE * SIZE) as f32).log10()
+                10.0 * (power.max(1e-12) / (SIZE * SIZE) as f32).log10() + tilt
             })
             .collect();
         let loudest = db.iter().copied().fold(f32::MIN, f32::max);
-        self.peak_db = loudest.max(self.peak_db - 0.15).max(FLOOR_DB + 30.0);
-        let floor = self.peak_db + FLOOR_DB.min(-30.0);
+        self.peak_db = loudest.max(self.peak_db - 0.15).max(LEAST_PEAK_DB);
+        let floor = self.peak_db - RANGE_DB;
         for (level, db) in self.levels.iter_mut().zip(db) {
-            let target = ((db - floor) / (self.peak_db - floor)).clamp(0.0, 1.0);
+            let target = ((db - floor) / RANGE_DB).clamp(0.0, 1.0).powf(CONTRAST);
             *level = if target > *level {
                 *level + (target - *level) * 0.6
             } else {
                 *level * 0.82 + target * 0.18
             };
         }
-        &self.levels
+        blend(&blend(&self.levels))
     }
+}
+
+/// Blends each level with its neighbours, so tones rise as hills rather than needles.
+fn blend(levels: &[f32]) -> Vec<f32> {
+    let at = |i: usize| levels[i.min(levels.len() - 1)];
+    (0..levels.len()).map(|i| (at(i.saturating_sub(1)) + 2.0 * at(i) + at(i + 1)) / 4.0).collect()
 }
 
 /// A smooth closed wave through `levels` (0..1) for a Path with `viewbox-width: 1000` and
@@ -179,7 +197,7 @@ impl SpectrumCapture {
                 let levels = analyzer.push(&samples);
                 let quiet = levels.iter().all(|l| *l < 0.004);
                 if !(quiet && silent) {
-                    deliver(levels.to_vec());
+                    deliver(levels);
                 }
                 silent = quiet;
             }
@@ -205,7 +223,7 @@ mod tests {
         let mut analyzer = Analyzer::new(32);
         let tone: Vec<f32> =
             (0..SIZE).map(|i| (2.0 * PI * 1000.0 * i as f32 / RATE as f32).sin() * 0.5).collect();
-        let levels = analyzer.push(&tone).to_vec();
+        let levels = analyzer.push(&tone);
         let loudest = levels.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
         let band_hz = |i: usize| LOWEST_HZ * (HIGHEST_HZ / LOWEST_HZ).powf(i as f32 / 32.0);
         assert!(band_hz(loudest) <= 1000.0 && 1000.0 <= band_hz(loudest + 1) * 1.05, "{loudest}");

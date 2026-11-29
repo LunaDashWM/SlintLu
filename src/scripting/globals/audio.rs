@@ -40,6 +40,28 @@ thread_local! {
     /// recording thread sent just before it was stopped must not overwrite the silence.
     static RECORDING: Cell<u64> = const { Cell::new(0) };
     static RECORDINGS: Cell<u64> = const { Cell::new(0) };
+    /// The levels last published, and what lets them fall once nothing records.
+    static LEVELS: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+    static FADE: Timer = Timer::default();
+}
+
+/// A step of the levels' fall after recording: 30 a second, to silence in about a second.
+const FADE_STEP: Duration = Duration::from_millis(33);
+const FADE_KEEPS: f32 = 0.86;
+
+/// Lets the levels fall to silence rather than vanish.
+fn fade_spectrum() {
+    FADE.with(|fade| {
+        fade.start(TimerMode::Repeated, FADE_STEP, || {
+            let mut levels = LEVELS.with(|l| l.borrow().clone());
+            levels.iter_mut().for_each(|level| *level *= FADE_KEEPS);
+            if levels.iter().all(|level| *level < 0.004) {
+                levels.fill(0.0);
+                FADE.with(Timer::stop);
+            }
+            host::with(|host| publish_spectrum(host, &levels));
+        });
+    });
 }
 
 /// How long a call to Audio.watch-spectrum keeps listening.
@@ -67,9 +89,7 @@ impl SpectrumWatch {
                 if let Some(expiry) = &watch.expiry {
                     expiry.stop();
                 }
-                // Not borrowed while the windows hear of it: they may watch again.
-                drop(watch);
-                host::with(|host| publish_spectrum(host, &[0.0; SPECTRUM_BANDS]));
+                fade_spectrum();
             }
             return;
         }
@@ -79,6 +99,7 @@ impl SpectrumWatch {
         let recording = RECORDINGS.get() + 1;
         RECORDINGS.set(recording);
         RECORDING.set(recording);
+        FADE.with(Timer::stop);
         let started = SpectrumCapture::start(SPECTRUM_BANDS, move |levels| {
             host::post(move |host| {
                 if RECORDING.get() == recording {
@@ -104,6 +125,7 @@ impl SpectrumWatch {
 }
 
 fn publish_spectrum(host: &ShellHost, levels: &[f32]) {
+    LEVELS.with(|l| *l.borrow_mut() = levels.to_vec());
     host.set_global(
         "Audio",
         "spectrum",
@@ -155,13 +177,14 @@ fn action(
 }
 
 pub fn install(host: &Rc<ShellHost>) {
+    // Takes parec alone.
+    watch_spectrum(host);
     let Some(pactl) = Pactl::detect() else {
         log::info!("audio: no sound server reachable through pactl");
         host.set_global("Audio", "available", Value::Bool(false));
         return;
     };
     host.set_global("Audio", "available", Value::Bool(true));
-    watch_spectrum(host);
 
     spawn_watcher("audio", move || {
         pactl.watch(&mut |state| {
