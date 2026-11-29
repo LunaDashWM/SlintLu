@@ -22,12 +22,13 @@ pub fn families() -> Vec<String> {
     names
 }
 
-/// The family fontconfig picks for "monospace" when it is installed, else the first installed
-/// family with "Mono" in its name; empty without either. Runs `fc-match`, so call it off the
+/// The family fontconfig picks for "monospace" in English when it is installed (for Chinese,
+/// Japanese and Korean it picks one whose Latin letters are half as wide as its own; those
+/// come from the fallback fonts), else the first installed family with "Mono" in its name; empty without either. Runs `fc-match`, so call it off the
 /// UI thread.
 pub fn monospace(families: &[String]) -> String {
     std::process::Command::new("fc-match")
-        .args(["-f", "%{family[0]}", "monospace"])
+        .args(["-f", "%{family[0]}", "monospace:lang=en"])
         .output()
         .ok()
         .filter(|output| output.status.success())
