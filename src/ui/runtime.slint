@@ -32,6 +32,8 @@ export global Shell {
     callback request(action: string, argument: string);
     // An environment variable of the shell process ("" when unset).
     pure callback env(name: string) -> string;
+    // Whether `text` has every word of `query` in it, whatever their case: for search fields.
+    pure callback matches(text: string, query: string) -> bool;
     // Reloads the shell configuration.
     callback reload();
     // Exits SlintLu.

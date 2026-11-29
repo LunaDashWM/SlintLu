@@ -65,6 +65,15 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
     );
     host.on_callback(
         "Shell",
+        "matches",
+        Rc::new(|args| {
+            let text = string_arg(args, 0).unwrap_or_default().to_lowercase();
+            let query = string_arg(args, 1).unwrap_or_default().to_lowercase();
+            Value::Bool(query.split_whitespace().all(|word| text.contains(word)))
+        }),
+    );
+    host.on_callback(
+        "Shell",
         "reload",
         Rc::new(|_| {
             // Never drop the windows from inside one of their own callbacks.
