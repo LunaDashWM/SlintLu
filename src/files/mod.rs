@@ -286,6 +286,37 @@ fn shaped_in(
     Ok(target)
 }
 
+/// Where [`blurred`] caches its result; changes when the file changes.
+pub fn blurred_path(path: &Path, size: u32, radius: f32) -> PathBuf {
+    blurred_path_in(&cache_dir(), path, size, radius)
+}
+
+fn blurred_path_in(cache: &Path, path: &Path, size: u32, radius: f32) -> PathBuf {
+    let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let mut hasher = DefaultHasher::new();
+    (path, modified, size, radius.to_bits()).hash(&mut hasher);
+    cache.join(format!("blurred-{:016x}.png", hasher.finish()))
+}
+
+/// The picture at `path` (or a frame of the video) at most `size` pixels wide or high, blurred
+/// by `radius` of those pixels and cached as PNG. Blocking.
+pub fn blurred(path: &Path, size: u32, radius: f32) -> Result<PathBuf, String> {
+    blurred_in(&cache_dir(), path, size, radius)
+}
+
+fn blurred_in(cache: &Path, path: &Path, size: u32, radius: f32) -> Result<PathBuf, String> {
+    let target = blurred_path_in(cache, path, size, radius);
+    if target.is_file() {
+        return Ok(target);
+    }
+    let thumb = open_image(&thumbnail_in(cache, path, size)?)?.into_rgb8();
+    let blurred = image::imageops::blur(&thumb, radius.max(0.1));
+    let partial = target.with_extension(format!("{}.part.png", std::process::id()));
+    blurred.save_with_format(&partial, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
+    Ok(target)
+}
+
 /// Fades the pixels outside the rounded corners (top left, top right, bottom right, bottom left)
 /// out, with an anti-aliased edge.
 pub fn round_corners(image: &mut image::RgbaImage, radii: [f32; 4]) {

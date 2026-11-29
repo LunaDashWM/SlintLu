@@ -194,6 +194,21 @@ pub fn install(host: &Rc<ShellHost>) {
     );
     host.on_callback(
         "Files",
+        "blurred",
+        Rc::new(|args| {
+            let path = files::expand_home(&string_arg(args, 0).unwrap_or_default());
+            let size = number_arg(args, 1).map_or(256, |s| s.clamp(1.0, 1024.0) as u32);
+            let radius = number_arg(args, 2).map_or(4.0, |r| r.clamp(0.0, 64.0) as f32);
+            if !path.is_file() {
+                return Value::Image(slint::Image::default());
+            }
+            generated(files::blurred_path(&path, size, radius), move || {
+                files::blurred(&path, size, radius)
+            })
+        }),
+    );
+    host.on_callback(
+        "Files",
         "accent",
         Rc::new(|args| {
             let path = files::expand_home(&string_arg(args, 0).unwrap_or_default());

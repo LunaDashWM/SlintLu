@@ -8,8 +8,8 @@ export struct FileEntry {
 export global Files {
     // The home directory; paths starting with "~" are expanded everywhere.
     in property <string> home;
-    // Increases when thumbnails and shaped pictures finish; pass it to `thumbnail` and `shaped`
-    // to show them as they appear.
+    // Increases when thumbnails and other pictures made in the background finish; pass
+    // it to `thumbnail`, `shaped` and the like to show them as they appear.
     in property <int> revision;
     // The path picked in the dialog `choose` opened; read it when `chosen-serial` changes.
     in property <string> chosen;
@@ -34,13 +34,17 @@ export global Files {
     // A cached thumbnail of at most `size` pixels, generated in the background (empty until
     // ready). Videos need ffmpeg.
     pure callback thumbnail(path: string, size: int, revision: int) -> image;
-    // The picture at `path` cropped to fill `width` × `height` pixels with the corners outside
-    // `radii` (top left, top right, bottom right, bottom left, in pixels) transparent: a picture
-    // in a shape, which `clip` cannot make; small ones of videos show a frame. Made in the
-    // background like `thumbnail`.
     // An accent colour taken from the picture at `path`, Material You style: a light tone of
     // the hue that covers much of it and is vivid. Transparent until it is known (made in the
     // background like `thumbnail`) and for pictures without colour.
     pure callback accent(path: string, revision: int) -> color;
+    // The picture at `path`, or a frame of a video, made at most `size` pixels (256 or so is
+    // enough) and blurred by `radius` of them, to fill a screen behind something. Made in the
+    // background like `thumbnail`.
+    pure callback blurred(path: string, size: int, radius: float, revision: int) -> image;
+    // The picture at `path` cropped to fill `width` × `height` pixels with the corners outside
+    // `radii` (top left, top right, bottom right, bottom left, in pixels) transparent: a picture
+    // in a shape, which `clip` cannot make; small ones of videos show a frame. Made in the
+    // background like `thumbnail`.
     pure callback shaped(path: string, width: int, height: int, radii: [float], revision: int) -> image;
 }
