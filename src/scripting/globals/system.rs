@@ -272,6 +272,7 @@ pub fn install(host: &Rc<ShellHost>) {
     host.set_global("System", "hostname", string(&info.hostname));
     host.set_global("System", "kernel", string(&info.kernel));
     host.set_global("System", "os", string(&info.os));
+    host.set_global("System", "os-ids", list_value(info.os_ids.iter().map(string)));
     publish_hardware(host);
 
     let samplers = Rc::new(RefCell::new(Samplers::default()));

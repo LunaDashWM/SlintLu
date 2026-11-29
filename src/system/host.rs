@@ -9,16 +9,29 @@ pub struct HostInfo {
     pub kernel: String,
     /// `PRETTY_NAME` from os-release, e.g. "Arch Linux".
     pub os: String,
+    /// `ID` from os-release ("cachyos"), then the systems it is like (`ID_LIKE`: "arch"), the
+    /// closest first.
+    pub os_ids: Vec<String>,
 }
 
 fn read_trimmed(path: &str) -> String {
     fs::read_to_string(path).map(|s| s.trim().to_owned()).unwrap_or_default()
 }
 
-fn pretty_name(os_release: &str) -> Option<String> {
+fn value<'a>(os_release: &'a str, key: &str) -> Option<&'a str> {
     os_release
         .lines()
-        .find_map(|line| line.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_owned()))
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+        .map(|value| value.trim().trim_matches(['"', '\'']))
+}
+
+fn os_ids(os_release: &str) -> Vec<String> {
+    [value(os_release, "ID"), value(os_release, "ID_LIKE")]
+        .into_iter()
+        .flatten()
+        .flat_map(str::split_whitespace)
+        .map(str::to_lowercase)
+        .collect()
 }
 
 pub fn host_info() -> HostInfo {
@@ -28,7 +41,8 @@ pub fn host_info() -> HostInfo {
     HostInfo {
         hostname: read_trimmed("/proc/sys/kernel/hostname"),
         kernel: read_trimmed("/proc/sys/kernel/osrelease"),
-        os: pretty_name(&os_release).unwrap_or_else(|| "Linux".into()),
+        os: value(&os_release, "PRETTY_NAME").unwrap_or("Linux").to_owned(),
+        os_ids: os_ids(&os_release),
     }
 }
 
@@ -49,8 +63,10 @@ mod tests {
     #[test]
     fn parses_os_release() {
         let release = "NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\n";
-        assert_eq!(pretty_name(release).as_deref(), Some("Arch Linux"));
-        assert_eq!(pretty_name("ID=x"), None);
+        assert_eq!(value(release, "PRETTY_NAME"), Some("Arch Linux"));
+        assert_eq!(value("ID=x", "PRETTY_NAME"), None);
+        assert_eq!(os_ids(release), ["arch"]);
+        assert_eq!(os_ids("ID_LIKE=\"rhel fedora\"\nID='rocky'"), ["rocky", "rhel", "fedora"]);
     }
 
     #[test]

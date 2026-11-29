@@ -2,7 +2,7 @@
 
 import { Theme } from "services/theme.slint";
 
-// One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, coffee, cpu, dashboard, diamond, disk, dock, document, download, edit, enter, ethernet, eye, eye-off, file, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, play, plus, power, previous, reboot, screenshot, search, settings, shapes, shuffle, sleep, star, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
+// One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, coffee, cpu, dashboard, diamond, disk, dock, document, download, edit, enter, ethernet, eye, eye-off, file, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, pipette, play, plus, power, previous, puzzle, reboot, screenshot, search, settings, shapes, shuffle, sleep, star, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
 export component Icon inherits Image {
     // The icon's file name in res/icons, without ".svg".
     in property <string> name;
@@ -71,10 +71,12 @@ export component Icon inherits Image {
         root.name == "palette" ? @image-url("res/icons/palette.svg") :
         root.name == "panel" ? @image-url("res/icons/panel.svg") :
         root.name == "pause" ? @image-url("res/icons/pause.svg") :
+        root.name == "pipette" ? @image-url("res/icons/pipette.svg") :
         root.name == "play" ? @image-url("res/icons/play.svg") :
         root.name == "plus" ? @image-url("res/icons/plus.svg") :
         root.name == "power" ? @image-url("res/icons/power.svg") :
         root.name == "previous" ? @image-url("res/icons/previous.svg") :
+        root.name == "puzzle" ? @image-url("res/icons/puzzle.svg") :
         root.name == "reboot" ? @image-url("res/icons/reboot.svg") :
         root.name == "screenshot" ? @image-url("res/icons/screenshot.svg") :
         root.name == "search" ? @image-url("res/icons/search.svg") :

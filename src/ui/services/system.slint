@@ -46,6 +46,8 @@ export global System {
     in property <string> hostname;
     in property <string> kernel;
     in property <string> os;
+    // os-release's ID ("cachyos"), then the systems it is like ("arch"), the closest first.
+    in property <[string]> os-ids;
     // e.g. "3h 12m".
     in property <string> uptime;
     // The processor's model, cores, threads and highest clock ("4.6 GHz", empty when unknown).

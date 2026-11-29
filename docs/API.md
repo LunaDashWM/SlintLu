@@ -22,7 +22,7 @@ An ordinary application window (settings, dialogs …), shown once.
 
 ### Icon (inherits `Image`)
 
-One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, coffee, cpu, dashboard, diamond, disk, dock, document, download, edit, enter, ethernet, eye, eye-off, file, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, play, plus, power, previous, reboot, screenshot, search, settings, shapes, shuffle, sleep, star, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
+One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, coffee, cpu, dashboard, diamond, disk, dock, document, download, edit, enter, ethernet, eye, eye-off, file, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, pipette, play, plus, power, previous, puzzle, reboot, screenshot, search, settings, shapes, shuffle, sleep, star, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
 
 | Member | Type | Access | Description |
 |---|---|---|---|
@@ -57,6 +57,7 @@ A wlr-layer-shell surface: bars, docks, wallpapers, overlays, notifications … 
 | `margin-left` | `length` | set = `0px` |  |
 | `keyboard-mode` | `KeyboardMode` | set = `KeyboardMode.none` | Whether the panel can take keyboard focus. |
 | `background-blur` | `bool` | set = `false` | Ask the compositor to blur what is behind the panel (ext-background-effect-v1). Ignored where the compositor does not support it. |
+| `click-through` | `bool` | set = `false` | Let the pointer through to what is behind (Wayland): for decorations that cover others. |
 | `show-on` | `[string]` | set = `[]` | Connector names of the screens to appear on, e.g. ["DP-1"]. Empty means all screens. |
 | `shown` | `bool` | set = `true` | Whether the panel is mapped. Toggle it to build popups, menus and drawers. |
 | `ready()` | callback | call | Runs once SlintLu has connected the services (and set `Shell.screen`). `init` runs too early for that: call service callbacks such as `Shared.set-string` from here instead. |
@@ -483,6 +484,7 @@ Machine statistics, refreshed every two seconds.
 | `hostname` | `string` | read |  |
 | `kernel` | `string` | read |  |
 | `os` | `string` | read |  |
+| `os-ids` | `[string]` | read | os-release's ID ("cachyos"), then the systems it is like ("arch"), the closest first. |
 | `uptime` | `string` | read | e.g. "3h 12m". |
 | `processor` | `string` | read | The processor's model, cores, threads and highest clock ("4.6 GHz", empty when unknown). |
 | `processor-cores` | `int` | read |  |
@@ -739,6 +741,7 @@ What a PanelWindow reports to the runtime. Set the PanelWindow properties instea
 | `margin-left` | `length` |  |  |
 | `keyboard-mode` | `KeyboardMode` |  |  |
 | `background-blur` | `bool` |  |  |
+| `click-through` | `bool` |  |  |
 | `show-on` | `[string]` |  |  |
 | `shown` | `bool` |  |  |
 
