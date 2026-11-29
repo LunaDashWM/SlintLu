@@ -133,9 +133,10 @@ Volume and devices of the sound server (PipeWire or PulseAudio).
 | `toggle-input-muted()` | callback | call |  |
 | `set-default-output(name: string)` | callback | call | Selects a device by its `name`. |
 | `set-default-input(name: string)` | callback | call |  |
-| `spectrum` | `[float]` | read | What is playing, by frequency (for visualisers): 48 levels in 0..1 from 40 Hz to 16 kHz, spaced like hearing, 30 times a second, and the same as a smooth wave: SVG path commands for a Path with viewbox-width 1000 and viewbox-height 100, rising from its bottom edge, and its reflection, falling from the top edge. Recording the output is not free, so it only happens while something watches. |
+| `spectrum` | `[float]` | read | What is playing, by frequency (for visualisers): 48 levels in 0..1 from 40 Hz to 16 kHz, spaced like hearing, 60 times a second, and the same as a smooth wave: SVG path commands for a Path with viewbox-width 1000 and viewbox-height 100, rising from its bottom edge, and its reflection, falling from the top edge. Recording the output is not free, so it only happens while something watches. |
 | `spectrum-wave` | `string` | read |  |
 | `spectrum-reflection` | `string` | read |  |
+| `spectrum-lines(spectrum: [float], width: float, height: float, pitch: float, hanging: bool)` | callback → `string` | call | The spectrum as vertical lines `pitch` apart: the commands of one Path `width` by `height` pixels with `fit: preserve`, to be stroked. They rise from the bottom, or are `hanging` from the top, bass in the middle and treble at both ends. Much cheaper than an element for every line. |
 | `watch-spectrum(owner: string, watching: bool)` | callback | call | Starts (watching true) or stops listening for `owner`, any name telling the watchers apart. Watching lapses after five seconds unless called again, so a watcher that goes away without saying so (a removed widget) stops it too: call it every couple of seconds (a Timer) while watching. Listening lasts while anyone watches. |
 
 ### Battery

@@ -10,8 +10,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 const RATE: usize = 48_000;
 /// Samples per transform: 2048 at 48 kHz resolves 23 Hz.
 const SIZE: usize = 2048;
-/// Samples between two spectra: 30 a second.
-const HOP: usize = RATE / 30;
+/// Samples between two spectra: 60 a second, so what shows them needs no animation.
+const HOP: usize = RATE / 60;
+/// How far a level rises towards a louder sound, and what is left of it, each spectrum.
+const RISE: f32 = 0.37;
+const FALL: f32 = 0.905;
 const LOWEST_HZ: f32 = 40.0;
 const HIGHEST_HZ: f32 = 16_000.0;
 /// Music loses about this much an octave; made up for, treble shows as much as bass.
@@ -115,14 +118,14 @@ impl Analyzer {
             })
             .collect();
         let loudest = db.iter().copied().fold(f32::MIN, f32::max);
-        self.peak_db = loudest.max(self.peak_db - 0.15).max(LEAST_PEAK_DB);
+        self.peak_db = loudest.max(self.peak_db - 0.075).max(LEAST_PEAK_DB);
         let floor = self.peak_db - RANGE_DB;
         for (level, db) in self.levels.iter_mut().zip(db) {
             let target = ((db - floor) / RANGE_DB).clamp(0.0, 1.0).powf(CONTRAST);
             *level = if target > *level {
-                *level + (target - *level) * 0.6
+                *level + (target - *level) * RISE
             } else {
-                *level * 0.82 + target * 0.18
+                *level * FALL + target * (1.0 - FALL)
             };
         }
         blend(&blend(&self.levels))
@@ -158,7 +161,37 @@ pub fn wave_path(levels: &[f32], hanging: bool) -> String {
     path + &format!(" L 1000 {edge} Z")
 }
 
-/// Records the default output while it lives and hands `bands` levels to `deliver` 30 times
+/// Vertical lines `pitch` apart through `levels` (0..1) for a Path of `width` by
+/// `height`, to be stroked: from the bottom edge up, or `hanging` from the top one down. The
+/// first level is in the middle and the last at both ends, and the lines between two levels
+/// follow a curve.
+pub fn lines_path(levels: &[f32], width: f32, height: f32, pitch: f32, hanging: bool) -> String {
+    use std::fmt::Write;
+    let count = if pitch >= 1.0 { (width / pitch).clamp(0.0, 2000.0) as usize } else { 0 };
+    let mut path = String::new();
+    if levels.len() < 2 || count < 2 {
+        return path;
+    }
+    let start = (width - (count - 1) as f32 * pitch) / 2.0;
+    for i in 0..count {
+        let from_middle = (2.0 * i as f32 / (count - 1) as f32 - 1.0).abs();
+        let at = from_middle * (levels.len() - 1) as f32;
+        let band = (at as usize).min(levels.len() - 2);
+        let t = at - band as f32;
+        let eased = t * t * (3.0 - 2.0 * t);
+        let length = height * (levels[band] * (1.0 - eased) + levels[band + 1] * eased);
+        if length < 0.5 {
+            continue;
+        }
+        let x = start + i as f32 * pitch;
+        let (from, to) = if hanging { (0.0, length) } else { (height, height - length) };
+        // Infallible: writing to a String.
+        let _ = write!(path, "M{x:.1} {from:.1}L{x:.1} {to:.1}");
+    }
+    path
+}
+
+/// Records the default output while it lives and hands `bands` levels to `deliver` 60 times
 /// a second, from a thread of its own. Silence is delivered once, not over and over.
 pub struct SpectrumCapture {
     running: Arc<AtomicBool>,
@@ -228,6 +261,18 @@ mod tests {
         let band_hz = |i: usize| LOWEST_HZ * (HIGHEST_HZ / LOWEST_HZ).powf(i as f32 / 32.0);
         assert!(band_hz(loudest) <= 1000.0 && 1000.0 <= band_hz(loudest + 1) * 1.05, "{loudest}");
         assert!(levels[0] < 0.2);
+    }
+
+    #[test]
+    fn lines_mirror_around_the_middle() {
+        let path = lines_path(&[1.0, 0.5, 0.0], 90.0, 100.0, 10.0, false);
+        // Nine lines; the two outermost have no length.
+        let lines: Vec<&str> = path.split('M').skip(1).collect();
+        assert_eq!(lines.len(), 7);
+        assert_eq!(lines[3], "45.0 100.0L45.0 0.0");
+        assert_eq!(lines[1].split(' ').next_back(), lines[5].split(' ').next_back());
+        assert!(lines_path(&[1.0, 1.0], 20.0, 8.0, 10.0, true).starts_with("M5.0 0.0L5.0 8.0"));
+        assert_eq!(lines_path(&[1.0, 1.0], 90.0, 8.0, 0.0, false), "");
     }
 
     #[test]

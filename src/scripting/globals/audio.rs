@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use slint::{Timer, TimerMode};
+use slint::{Model, Timer, TimerMode};
 use slint_interpreter::Value;
-use slintlu::audio::{AudioState, Device, DeviceKind, Pactl, SpectrumCapture, wave_path};
+use slintlu::audio::{
+    AudioState, Device, DeviceKind, Pactl, SpectrumCapture, lines_path, wave_path,
+};
 
 use super::worker::{run_action, spawn_watcher};
 use crate::scripting::bridge::{
@@ -45,9 +47,9 @@ thread_local! {
     static FADE: Timer = Timer::default();
 }
 
-/// A step of the levels' fall after recording: 30 a second, to silence in about a second.
-const FADE_STEP: Duration = Duration::from_millis(33);
-const FADE_KEEPS: f32 = 0.86;
+/// A step of the levels' fall after recording: 60 a second, to silence in about a second.
+const FADE_STEP: Duration = Duration::from_millis(16);
+const FADE_KEEPS: f32 = 0.925;
 
 /// Lets the levels fall to silence rather than vanish.
 fn fade_spectrum() {
@@ -136,6 +138,22 @@ fn publish_spectrum(host: &ShellHost, levels: &[f32]) {
 }
 
 fn watch_spectrum(host: &Rc<ShellHost>) {
+    host.on_callback(
+        "Audio",
+        "spectrum-lines",
+        Rc::new(|args| {
+            let levels: Vec<f32> = match args.first() {
+                Some(Value::Model(model)) => model
+                    .iter()
+                    .filter_map(|v| if let Value::Number(n) = v { Some(n as f32) } else { None })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let size = |i| number_arg(args, i).unwrap_or_default() as f32;
+            let hanging = bool_arg(args, 4).unwrap_or_default();
+            string(lines_path(&levels, size(1), size(2), size(3), hanging))
+        }),
+    );
     let watch = Rc::new(RefCell::new(SpectrumWatch::default()));
     host.on_callback(
         "Audio",

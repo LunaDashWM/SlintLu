@@ -7,4 +7,4 @@ mod spectrum;
 
 pub use model::{AudioState, Device, DeviceKind};
 pub use pactl::Pactl;
-pub use spectrum::{Analyzer, SpectrumCapture, wave_path};
+pub use spectrum::{Analyzer, SpectrumCapture, lines_path, wave_path};
