@@ -55,6 +55,7 @@ pub mod ipc;
 pub mod launcher;
 mod output;
 mod platform;
+pub mod plugins;
 mod render;
 pub mod security;
 mod shell;

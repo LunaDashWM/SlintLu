@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use slint_interpreter::{CompilationResult, Compiler, Diagnostic};
+use slint_interpreter::{CompilationResult, Compiler, Diagnostic, DiagnosticLevel};
 
-use super::library;
+use super::{library, plugins};
 
 /// Globals the runtime must be able to reach. The interpreter only exposes globals exported by
 /// the root file, so the user's file is compiled through a small generated root that re-exports
@@ -26,6 +26,7 @@ const RUNTIME_GLOBALS: &[&str] = &[
     "Power",
     "Theme",
     "Capture",
+    "Plugins",
     "I18n",
     "Apps",
     "Icons",
@@ -58,15 +59,42 @@ pub fn compile(config: &Path) -> Result<Compiled, Vec<Diagnostic>> {
         Vec::new()
     })?;
 
-    let mut compiler = Compiler::new();
-    compiler.set_translation_domain(super::globals::TRANSLATION_DOMAIN.to_owned());
-    // One msgid per text, whatever component it is in: simpler catalogs for shells.
-    compiler.set_default_translation_context(slint_interpreter::DefaultTranslationContext::None);
-    compiler.set_library_paths(HashMap::from([(library::NAME.to_owned(), library)]));
-    if let Some(dir) = config.parent() {
-        compiler.set_include_paths(vec![dir.to_path_buf()]);
+    let shell = config.parent().unwrap_or(Path::new("/")).to_path_buf();
+    let mut libraries = HashMap::from([
+        (library::NAME.to_owned(), library.clone()),
+        // For plugins to share the shell's components.
+        ("shell".to_owned(), shell),
+    ]);
+    let enabled = super::globals::enabled_plugins();
+    let dir = library.parent().unwrap_or(Path::new("."));
+    let mut errors = HashMap::new();
+    let plugins = plugins::install(&enabled, dir, &libraries).map(|(path, e)| {
+        errors = e;
+        path
+    });
+    match plugins {
+        Ok(path) => drop(libraries.insert(plugins::NAME.to_owned(), path)),
+        Err(e) => log::error!("cannot write the @plugins library: {e}"),
     }
-    let result = pollster::block_on(compiler.build_from_path(&root));
+    let mut result = compile_root(config, &root, &libraries);
+    if result.has_errors() && enabled.iter().any(|p| !errors.contains_key(&p.id)) {
+        // Fine one by one, but not with the shell: it matters more than they do.
+        if plugins::install(&[], dir, &libraries).is_ok() {
+            let without = compile_root(config, &root, &libraries);
+            if !without.has_errors() {
+                let problem = result
+                    .diagnostics()
+                    .find(|d| d.level() == DiagnosticLevel::Error)
+                    .map_or_else(String::new, |d| d.message().to_owned());
+                log::warn!("plugins are left out, the shell does not load with them: {problem}");
+                for plugin in &enabled {
+                    errors.entry(plugin.id.clone()).or_insert_with(|| problem.clone());
+                }
+                result = without;
+            }
+        }
+    }
+    super::globals::set_plugin_errors(errors);
 
     // The generated root re-exports globals the user may already export; that is fine.
     let diagnostics: Vec<Diagnostic> =
@@ -79,6 +107,22 @@ pub fn compile(config: &Path) -> Result<Compiled, Vec<Diagnostic>> {
         }
         Ok(Compiled { result })
     }
+}
+
+fn compile_root(
+    config: &Path,
+    root: &Path,
+    libraries: &HashMap<String, PathBuf>,
+) -> CompilationResult {
+    let mut compiler = Compiler::new();
+    compiler.set_translation_domain(super::globals::TRANSLATION_DOMAIN.to_owned());
+    // One msgid per text, whatever component it is in: simpler catalogs for shells.
+    compiler.set_default_translation_context(slint_interpreter::DefaultTranslationContext::None);
+    compiler.set_library_paths(libraries.clone());
+    if let Some(dir) = config.parent() {
+        compiler.set_include_paths(vec![dir.to_path_buf()]);
+    }
+    pollster::block_on(compiler.build_from_path(root))
 }
 
 fn write_root(config: &Path, library: &Path) -> std::io::Result<PathBuf> {
@@ -98,7 +142,7 @@ fn write_root(config: &Path, library: &Path) -> std::io::Result<PathBuf> {
     Ok(root)
 }
 
-fn escape(path: &Path) -> String {
+pub fn escape(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"")
 }
 

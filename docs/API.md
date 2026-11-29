@@ -11,6 +11,24 @@ ones may also be assigned by the shell, and callbacks are implemented natively.
 
 ## Components
 
+### DashTabComponent (inherits `Rectangle`)
+
+What a plugin's dashboard tab inherits.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `plugin-id` | `string` | set |  |
+| `live` | `bool` | set | While it is on screen. |
+
+### DesktopPluginComponent (inherits `Rectangle`)
+
+What a plugin's desktop widget inherits. It fills the place the user gives it.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `plugin-id` | `string` | set |  |
+| `edit-mode` | `bool` | set | While the user arranges the desktop. |
+
 ### FloatingWindow (inherits `Window`)
 
 An ordinary application window (settings, dialogs …), shown once.
@@ -61,6 +79,24 @@ A wlr-layer-shell surface: bars, docks, wallpapers, overlays, notifications … 
 | `show-on` | `[string]` | set = `[]` | Connector names of the screens to appear on, e.g. ["DP-1"]. Empty means all screens. |
 | `shown` | `bool` | set = `true` | Whether the panel is mapped. Toggle it to build popups, menus and drawers. |
 | `ready()` | callback | call | Runs once SlintLu has connected the services (and set `Shell.screen`). `init` runs too early for that: call service callbacks such as `Shared.set-string` from here instead. |
+
+### PluginComponent (inherits `Rectangle`)
+
+What a plugin's bar item inherits.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `plugin-id` | `string` | set |  |
+| `vertical` | `bool` | set | On a side bar, and how thick the bar is. |
+| `bar-thickness` | `length` | set |  |
+
+### PluginSettings (inherits `VerticalLayout`)
+
+What a plugin's settings inherit.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `plugin-id` | `string` | set |  |
 
 ## Globals
 
@@ -328,6 +364,30 @@ The notification daemon (org.freedesktop.Notifications). Unavailable when anothe
 | `dismiss(id: int)` | callback | call | Removes a notification (the user closed it). |
 | `dismiss-all()` | callback | call |  |
 | `invoke(id: int, action-key: string)` | callback | call | Runs one of its actions ("default" for clicking the notification itself). |
+
+### Plugins
+
+Plugins in the format of DankMaterialShell. They are off until enabled: a plugin runs with all the rights of the user. Import `PluginBarItem`, `PluginDesktopWidget`, `PluginDashTab` and `PluginSettingsPage` from "@plugins" to place the parts of those enabled; which one is shown is chosen by its id.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `all` | `[PluginInfo]` | read |  |
+| `directory` | `string` | read | The directory for the user's own, and all that are looked in. |
+| `directories` | `[string]` | read |  |
+| `revision` | `int` | read |  |
+| `get(id: string)` | callback → `PluginInfo` | call | One by its id; one without an id when there is none. Mention `all` to ask again when it changes. |
+| `set-enabled(id: string, enabled: bool)` | callback | call | Enables or disables one, and reloads the shell. |
+| `rescan()` | callback | call | Looks for plugins again, and reloads the shell. |
+| `open-directory()` | callback | call | Opens `directory`, made when there is none, in the file manager. |
+| `get-string(plugin: string, key: string, fallback: string, revision: int)` | callback → `string` | call | What plugins keep, each by its id. Pass `revision` to read again after changes. |
+| `get-number(plugin: string, key: string, fallback: float, revision: int)` | callback → `float` | call |  |
+| `get-bool(plugin: string, key: string, fallback: bool, revision: int)` | callback → `bool` | call |  |
+| `set-string(plugin: string, key: string, value: string)` | callback | call |  |
+| `set-number(plugin: string, key: string, value: float)` | callback | call |  |
+| `set-bool(plugin: string, key: string, value: bool)` | callback | call |  |
+| `items` | `[PluginItem]` | read | Asks the launcher plugins for a search; what they find fills `items` as it comes in. |
+| `search(query: string)` | callback | call |  |
+| `execute(plugin: string, action: string)` | callback | call | Carries out an item's action. |
 
 ### Polkit
 
@@ -759,6 +819,43 @@ What a PanelWindow reports to the runtime. Set the PanelWindow properties instea
 | `click-through` | `bool` |  |  |
 | `show-on` | `[string]` |  |  |
 | `shown` | `bool` |  |  |
+
+### PluginInfo
+
+A plugin: a directory with a DMS plugin.json (see docs/PLUGINS.md).
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `id` | `string` |  |  |
+| `name` | `string` |  |  |
+| `description` | `string` |  |  |
+| `version` | `string` |  |  |
+| `author` | `string` |  |  |
+| `permissions` | `[string]` |  | What it says it may do ("process", "network", …). Nothing holds it to that. |
+| `path` | `string` |  | Where it is. |
+| `enabled` | `bool` |  |  |
+| `has-widget` | `bool` |  | What it has that can run here. |
+| `has-desktop` | `bool` |  |  |
+| `has-dash` | `bool` |  |  |
+| `has-launcher` | `bool` |  |  |
+| `has-daemon` | `bool` |  |  |
+| `has-settings` | `bool` |  |  |
+| `dash-title` | `string` |  |  |
+| `trigger` | `string` |  | What a search starts with for its launcher to answer; "" for every search. |
+| `problem` | `string` |  | Why it, or a part of it, cannot run; "" when all of it can. |
+
+### PluginItem
+
+What a launcher plugin found.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `plugin` | `string` |  |  |
+| `name` | `string` |  |  |
+| `comment` | `string` |  |  |
+| `icon` | `image` |  | An icon, or a character to show in its place. |
+| `glyph` | `string` |  |  |
+| `action` | `string` |  |  |
 
 ### ProcessInfo
 

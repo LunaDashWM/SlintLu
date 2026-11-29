@@ -21,6 +21,7 @@ const FILES: &[(&str, &str)] = &[
     ("services/power.slint", include_str!("../ui/services/power.slint")),
     ("services/theme.slint", include_str!("../ui/services/theme.slint")),
     ("services/capture.slint", include_str!("../ui/services/capture.slint")),
+    ("services/plugins.slint", include_str!("../ui/services/plugins.slint")),
     ("services/i18n.slint", include_str!("../ui/services/i18n.slint")),
     ("services/apps.slint", include_str!("../ui/services/apps.slint")),
     ("services/session.slint", include_str!("../ui/services/session.slint")),
@@ -64,7 +65,7 @@ pub fn resources_dir() -> PathBuf {
     dir().join("res")
 }
 
-fn write_if_changed(path: &std::path::Path, contents: &[u8]) -> io::Result<()> {
+pub fn write_if_changed(path: &std::path::Path, contents: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

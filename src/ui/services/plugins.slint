@@ -1,0 +1,99 @@
+// A plugin: a directory with a DMS plugin.json (see docs/PLUGINS.md).
+export struct PluginInfo {
+    id: string,
+    name: string,
+    description: string,
+    version: string,
+    author: string,
+    // What it says it may do ("process", "network", …). Nothing holds it to that.
+    permissions: [string],
+    // Where it is.
+    path: string,
+    enabled: bool,
+    // What it has that can run here.
+    has-widget: bool,
+    has-desktop: bool,
+    has-dash: bool,
+    has-launcher: bool,
+    has-daemon: bool,
+    has-settings: bool,
+    dash-title: string,
+    // What a search starts with for its launcher to answer; "" for every search.
+    trigger: string,
+    // Why it, or a part of it, cannot run; "" when all of it can.
+    problem: string,
+}
+
+// What a launcher plugin found.
+export struct PluginItem {
+    plugin: string,
+    name: string,
+    comment: string,
+    // An icon, or a character to show in its place.
+    icon: image,
+    glyph: string,
+    action: string,
+}
+
+// Plugins in the format of DankMaterialShell. They are off until enabled: a plugin runs with
+// all the rights of the user. Import `PluginBarItem`, `PluginDesktopWidget`, `PluginDashTab`
+// and `PluginSettingsPage` from "@plugins" to place the parts of those enabled; which one is
+// shown is chosen by its id.
+export global Plugins {
+    in property <[PluginInfo]> all;
+    // The directory for the user's own, and all that are looked in.
+    in property <string> directory;
+    in property <[string]> directories;
+    in property <int> revision;
+    // One by its id; one without an id when there is none. Mention `all` to ask again when
+    // it changes.
+    pure callback get(id: string) -> PluginInfo;
+    // Enables or disables one, and reloads the shell.
+    callback set-enabled(id: string, enabled: bool);
+    // Looks for plugins again, and reloads the shell.
+    callback rescan();
+    // Opens `directory`, made when there is none, in the file manager.
+    callback open-directory();
+
+    // What plugins keep, each by its id. Pass `revision` to read again after changes.
+    pure callback get-string(plugin: string, key: string, fallback: string, revision: int) -> string;
+    pure callback get-number(plugin: string, key: string, fallback: float, revision: int) -> float;
+    pure callback get-bool(plugin: string, key: string, fallback: bool, revision: int) -> bool;
+    callback set-string(plugin: string, key: string, value: string);
+    callback set-number(plugin: string, key: string, value: float);
+    callback set-bool(plugin: string, key: string, value: bool);
+
+    // Asks the launcher plugins for a search; what they find fills `items` as it comes in.
+    in property <[PluginItem]> items;
+    callback search(query: string);
+    // Carries out an item's action.
+    callback execute(plugin: string, action: string);
+}
+
+// What a plugin's bar item inherits.
+export component PluginComponent inherits Rectangle {
+    in property <string> plugin-id;
+    // On a side bar, and how thick the bar is.
+    in property <bool> vertical;
+    in property <length> bar-thickness;
+}
+
+// What a plugin's desktop widget inherits. It fills the place the user gives it.
+export component DesktopPluginComponent inherits Rectangle {
+    in property <string> plugin-id;
+    // While the user arranges the desktop.
+    in property <bool> edit-mode;
+}
+
+// What a plugin's dashboard tab inherits.
+export component DashTabComponent inherits Rectangle {
+    in property <string> plugin-id;
+    // While it is on screen.
+    in property <bool> live;
+}
+
+// What a plugin's settings inherit.
+export component PluginSettings inherits VerticalLayout {
+    in property <string> plugin-id;
+    alignment: start;
+}
