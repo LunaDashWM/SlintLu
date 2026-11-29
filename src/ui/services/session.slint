@@ -3,6 +3,11 @@
 export global Session {
     // The lock screen is up.
     in property <bool> locked;
+    // About to lock, or to unlock with the password given: time for the shell to animate, as
+    // long as `set-transitions` says. The session is open while locking and locked while
+    // unlocking.
+    in property <bool> locking;
+    in property <bool> unlocking;
     // The user whose password unlocks the session.
     in property <string> user;
     // A password check is running.
@@ -23,6 +28,9 @@ export global Session {
     callback lock();
     // Checks the password with PAM and unlocks on success.
     callback authenticate(password: string);
+    // How long `locking` and `unlocking` last, at most a second each; without this nothing
+    // waits. Locking before the machine suspends never does.
+    callback set-transitions(locking: duration, unlocking: duration);
     callback set-lock-before-sleep(enabled: bool);
     // Makes an image file the account picture: cropped square to ~/.face, and the login
     // screen's through AccountsService.

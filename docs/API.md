@@ -40,7 +40,7 @@ An ordinary application window (settings, dialogs …), shown once.
 
 ### Icon (inherits `Image`)
 
-One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, coffee, cpu, dashboard, diamond, disk, dock, document, download, edit, enter, ethernet, eye, eye-off, file, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, pipette, play, plus, power, previous, puzzle, reboot, screenshot, search, settings, shapes, shuffle, sleep, star, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
+One of SlintLu's stroke icons by name, tinted with `color`. Names: apps, arrow-down, arrow-left, arrow-right, arrow-up, battery, battery-charging, bell, bell-off, bluetooth, brightness, calendar, check, chevron-down, chevron-left, chevron-right, clipboard, clock, close, cloud, cloud-moon, cloud-sun, coffee, cpu, dashboard, diamond, disk, dock, document, download, droplet, edit, enter, ethernet, eye, eye-off, file, fog, folder, globe, gpu, grid, home, image, info, keyboard, language, layers, list, lock, lock-open, logout, maximize, memory, mic, minus, monitor, moon, music, network, next, palette, panel, pause, pipette, play, plus, power, previous, puzzle, rain, reboot, screenshot, search, settings, shapes, shuffle, sleep, snow, star, storm, sun, terminal, text, thermometer, trash, upload, usb, user, video, volume, volume-low, volume-mute, warning, widgets, wifi, wifi-off, window, workspace. Unknown names show "info".
 
 | Member | Type | Access | Description |
 |---|---|---|---|
@@ -262,7 +262,7 @@ Directories and images, e.g. for a wallpaper picker.
 | Member | Type | Access | Description |
 |---|---|---|---|
 | `home` | `string` | read | The home directory; paths starting with "~" are expanded everywhere. |
-| `revision` | `int` | read | Increases when thumbnails and shaped pictures finish; pass it to `thumbnail` and `shaped` to show them as they appear. |
+| `revision` | `int` | read | Increases when thumbnails and other pictures made in the background finish; pass it to `thumbnail`, `shaped` and the like to show them as they appear. |
 | `chosen` | `string` | read | The path picked in the dialog `choose` opened; read it when `chosen-serial` changes. |
 | `chosen-serial` | `int` | read | Increases when the user picks something in a dialog opened by `choose`. |
 | `list(dir: string, extensions: string)` | callback → `[FileEntry]` | call | Entries of a directory, directories first. `extensions` filters files: "png,jpg,webp". |
@@ -273,8 +273,9 @@ Directories and images, e.g. for a wallpaper picker.
 | `choose(title: string, extensions: string, directory: bool, folder: string)` | callback | call | Opens the desktop's file chooser (XDG portal) to pick a file, or a folder when `directory` is true. `extensions` filters files ("png,jpg"); `folder` is where it starts. |
 | `image(path: string)` | callback → `image` | call | The image at a path (full size; use `thumbnail` for grids). |
 | `thumbnail(path: string, size: int, revision: int)` | callback → `image` | call | A cached thumbnail of at most `size` pixels, generated in the background (empty until ready). Videos need ffmpeg. |
-| `accent(path: string, revision: int)` | callback → `color` | call | The picture at `path` cropped to fill `width` × `height` pixels with the corners outside `radii` (top left, top right, bottom right, bottom left, in pixels) transparent: a picture in a shape, which `clip` cannot make; small ones of videos show a frame. Made in the background like `thumbnail`. An accent colour taken from the picture at `path`, Material You style: a light tone of the hue that covers much of it and is vivid. Transparent until it is known (made in the background like `thumbnail`) and for pictures without colour. |
-| `shaped(path: string, width: int, height: int, radii: [float], revision: int)` | callback → `image` | call |  |
+| `accent(path: string, revision: int)` | callback → `color` | call | An accent colour taken from the picture at `path`, Material You style: a light tone of the hue that covers much of it and is vivid. Transparent until it is known (made in the background like `thumbnail`) and for pictures without colour. |
+| `blurred(path: string, size: int, radius: float, revision: int)` | callback → `image` | call | The picture at `path`, or a frame of a video, made at most `size` pixels (256 or so is enough) and blurred by `radius` of them, to fill a screen behind something. Made in the background like `thumbnail`. |
+| `shaped(path: string, width: int, height: int, radii: [float], revision: int)` | callback → `image` | call | The picture at `path` cropped to fill `width` × `height` pixels with the corners outside `radii` (top left, top right, bottom right, bottom left, in pixels) transparent: a picture in a shape, which `clip` cannot make; small ones of videos show a frame. Made in the background like `thumbnail`. |
 
 ### I18n
 
@@ -432,6 +433,8 @@ The session lock and the user's account. Define a component inheriting `LockWind
 | Member | Type | Access | Description |
 |---|---|---|---|
 | `locked` | `bool` | read | The lock screen is up. |
+| `locking` | `bool` | read | About to lock, or to unlock with the password given: time for the shell to animate, as long as `set-transitions` says. The session is open while locking and locked while unlocking. |
+| `unlocking` | `bool` | read |  |
 | `user` | `string` | read | The user whose password unlocks the session. |
 | `authenticating` | `bool` | read | A password check is running. |
 | `message` | `string` | read | Feedback for the lock screen, e.g. "Authentication failure". |
@@ -442,6 +445,7 @@ The session lock and the user's account. Define a component inheriting `LockWind
 | `avatar-error` | `string` | read | Why the last set-avatar failed, or "". |
 | `lock()` | callback | call | Locks now (also triggered by `loginctl lock-session` and `Power.lock()`). |
 | `authenticate(password: string)` | callback | call | Checks the password with PAM and unlocks on success. |
+| `set-transitions(locking: duration, unlocking: duration)` | callback | call | How long `locking` and `unlocking` last, at most a second each; without this nothing waits. Locking before the machine suspends never does. |
 | `set-lock-before-sleep(enabled: bool)` | callback | call |  |
 | `set-avatar(path: string)` | callback | call | Makes an image file the account picture: cropped square to ~/.face, and the login screen's through AccountsService. |
 
@@ -488,6 +492,7 @@ Information about the running shell and actions it can perform.
 | `run(command: string)` | callback | call | Starts a program with arguments, detached from the shell and without a shell: the line is split into words (quotes and backslashes as in sh, a leading ~/ is the home directory) and nothing in it is evaluated, so $VARS, globs, pipes and ; reach the program as text. Use it for commands users type. |
 | `request(action: string, argument: string)` | callback | call | Asks the shell to open something, from outside it: keyboard shortcuts run `slintlu msg call Shell.request launcher` (or "settings" "network", "power-menu", ...). The shell sees it as Compositor.request, Compositor.request-argument and an increased Compositor.request-serial. |
 | `env(name: string)` | callback → `string` | call | An environment variable of the shell process ("" when unset). |
+| `matches(text: string, query: string)` | callback → `bool` | call | Whether `text` has every word of `query` in it, whatever their case: for search fields. |
 | `reload()` | callback | call | Reloads the shell configuration. |
 | `quit()` | callback | call | Exits SlintLu. |
 
@@ -622,7 +627,7 @@ The colour theme: a built-in palette (or pywal colours) chosen by the desktop's 
 | `color(text: string)` | callback → `color` | call | The colour a text like "#9ccbfb" names; transparent when it names none. |
 | `hex(color: color)` | callback → `string` | call | A colour as such a text, without its transparency. |
 | `fonts` | `[string]` | read | Installed font families, sorted; filled in shortly after start. |
-| `monospace-font` | `string` | read | The desktop's monospace family (fontconfig's "monospace"), for numbers in columns; empty until known. |
+| `monospace-font` | `string` | read | The desktop's monospace family (fontconfig's "monospace" for English), for numbers in columns; empty until known. |
 | `set-font-family(family: string)` | callback | call | Uses this font family for this session; "" goes back to theme.json's or the desktop's. |
 | `search-fonts(query: string, limit: int)` | callback → `[string]` | call | Installed families containing every word of the query, names starting with it first. |
 
@@ -642,6 +647,22 @@ The system tray (StatusNotifierItem): application icons with menus.
 | `open-menu(id: string)` | callback | call | Loads the item's menu into `menu` (items without one show their own menu). |
 | `close-menu()` | callback | call |  |
 | `menu-activate(entry: int)` | callback | call | Clicks an entry of the open menu and closes it. |
+
+### Weather
+
+The weather at a place, from open-meteo.com with `curl`; nothing is asked before `watch`.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `available` | `bool` | read | The rest is known. |
+| `place` | `string` | read | The place that was found, in the language asked for. |
+| `kind` | `string` | read | "clear", "partly-cloudy", "cloudy", "fog", "rain", "snow" or "storm". |
+| `temperature` | `float` | read | In °C. |
+| `humidity` | `float` | read | In percent. |
+| `daylight` | `bool` | read | Whether the sun is up there. |
+| `days` | `[WeatherDay]` | read | A week, today first. |
+| `error` | `string` | read | Why it could not be asked for the last time, or "". |
+| `watch(place: string, language: string)` | callback | call | Asks for the weather at a place (a town's name) now and every half hour. The name is looked up at open-meteo.com, and comes back in `language` ("en", "zh_TW", …); "" stops. |
 
 ### Workspaces
 
@@ -949,6 +970,17 @@ A wallpaper in the compositor's library (LunaDash).
 | `bundled` | `bool` |  |  |
 | `favorite` | `bool` |  |  |
 | `preview` | `string` |  | A still image of it: the file itself for images, a poster frame for videos. |
+
+### WeatherDay
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `year` | `int` |  |  |
+| `month` | `int` |  |  |
+| `day` | `int` |  |  |
+| `kind` | `string` |  | See Weather.kind. |
+| `low` | `float` |  | In °C. |
+| `high` | `float` |  |  |
 
 ### WifiNetwork
 

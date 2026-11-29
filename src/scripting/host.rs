@@ -238,8 +238,10 @@ impl ShellHost {
         self.lock_entries
             .borrow_mut()
             .retain(|e| e.output.is_none_or(|id| outputs.iter().any(|o| o.id == id)));
-        if slintlu::security::session_locked() {
-            self.show_lock_screens();
+        if slintlu::security::session_locked()
+            && let Err(e) = self.lock(|| Ok(()))
+        {
+            log::error!("cannot show the lock screen: {e}");
         }
         self.instantiate();
         super::globals::refresh(self);
@@ -250,10 +252,12 @@ impl ShellHost {
         !self.lock_definitions.borrow().is_empty()
     }
 
-    /// Covers every output without one with a lock screen. Call after
-    /// [`slintlu::security::lock_session`].
-    pub fn show_lock_screens(&self) {
-        let Some(definition) = self.lock_definitions.borrow().first().cloned() else { return };
+    /// Locks the session with `lock`, then covers every output without one with a lock screen.
+    /// They are created first: until they show, the compositor covers the outputs with nothing.
+    pub fn lock(&self, lock: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        let definition = self.lock_definitions.borrow().first().cloned();
+        let definition = definition.ok_or("the shell has no component inheriting LockWindow")?;
+        let mut created = Vec::new();
         for output in slintlu::outputs() {
             if self.lock_entries.borrow().iter().any(|e| e.output == Some(output.id)) {
                 continue;
@@ -262,15 +266,17 @@ impl ShellHost {
             if let Some(window) = slintlu::window_for(instance.window()) {
                 window.set_role(SurfaceRole::Lock { output: output.id });
             }
-            if let Err(e) = instance.show() {
+            let component = definition.name().to_string();
+            created.push(Entry { component, output: Some(output.id), instance });
+        }
+        lock()?;
+        for entry in &created {
+            if let Err(e) = entry.instance.show() {
                 log::error!("cannot show the lock screen: {e}");
             }
-            self.lock_entries.borrow_mut().push(Entry {
-                component: definition.name().to_string(),
-                output: Some(output.id),
-                instance,
-            });
         }
+        self.lock_entries.borrow_mut().extend(created);
+        Ok(())
     }
 
     /// Destroys the lock screens. Call before [`slintlu::security::unlock_session`].

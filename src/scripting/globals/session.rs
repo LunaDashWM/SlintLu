@@ -2,20 +2,42 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
-use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use slint::{Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
 use slint_interpreter::Value;
 use slintlu::dbus::accounts;
 use slintlu::dbus::power::{Power, SessionEvent};
 use slintlu::security::{self, LockEvent};
 
 use super::worker::spawn_watcher;
-use crate::scripting::bridge::{bool_arg, string, string_arg};
+use crate::scripting::bridge::{bool_arg, number_arg, string, string_arg};
 use crate::scripting::{ShellHost, host};
 
 thread_local! {
     static AUTHENTICATING: Cell<bool> = const { Cell::new(false) };
     static LOCK_BEFORE_SLEEP: Cell<bool> = const { Cell::new(true) };
+    // How long the shell animates before the session locks, and before it unlocks.
+    static TRANSITIONS: Cell<(Duration, Duration)> =
+        const { Cell::new((Duration::ZERO, Duration::ZERO)) };
+    static UNLOCKING: Cell<bool> = const { Cell::new(false) };
+    // Locks or unlocks once the shell has animated; another request takes its place.
+    static PENDING: Timer = Timer::default();
+}
+
+/// The longest the shell may animate before locking or unlocking.
+const LONGEST_TRANSITION: Duration = Duration::from_secs(1);
+
+/// Runs `step` after `delay`, instead of what was waiting.
+fn after(delay: Duration, step: fn(&ShellHost)) {
+    PENDING.with(|pending| {
+        pending.start(TimerMode::SingleShot, delay, move || host::post(move |host| step(host)));
+    });
+}
+
+fn set_unlocking(host: &ShellHost, unlocking: bool) {
+    UNLOCKING.set(unlocking);
+    host.set_global("Session", "unlocking", Value::Bool(unlocking));
 }
 
 fn set_locked_hint(locked: bool) {
@@ -28,25 +50,47 @@ fn set_locked_hint(locked: bool) {
     });
 }
 
-/// Locks the session with the shell's lock screen.
+/// Locks the session with the shell's lock screen, once the shell has animated.
 pub fn lock(host: &ShellHost) {
-    if security::session_locked() {
-        return;
+    let delay = TRANSITIONS.get().0;
+    if security::session_locked() || !host.has_lock_screen() || delay.is_zero() {
+        return lock_now(host);
     }
-    if !host.has_lock_screen() {
-        // Locking without a lock screen would leave the user stuck on a blank screen.
-        return log::error!("cannot lock: the shell has no component inheriting LockWindow");
-    }
-    if let Err(e) = security::lock_session() {
-        return log::error!("{e}");
-    }
-    host.set_global("Session", "message", string(""));
-    host.show_lock_screens();
+    host.set_global("Session", "locking", Value::Bool(true));
+    after(delay, lock_now);
 }
 
+fn lock_now(host: &ShellHost) {
+    // Whatever was waiting is void: an unlock must not follow.
+    PENDING.with(Timer::stop);
+    if security::session_locked() {
+        return set_unlocking(host, false);
+    }
+    host.set_global("Session", "message", string(""));
+    if let Err(e) = host.lock(security::lock_session) {
+        host.set_global("Session", "locking", Value::Bool(false));
+        log::error!("cannot lock: {e}");
+    }
+}
+
+/// Unlocks the session, once the shell has animated.
 fn unlock(host: &ShellHost) {
+    let delay = TRANSITIONS.get().1;
+    if delay.is_zero() {
+        return unlock_now(host);
+    }
+    if !UNLOCKING.get() {
+        set_unlocking(host, true);
+        after(delay, unlock_now);
+    }
+}
+
+fn unlock_now(host: &ShellHost) {
+    PENDING.with(Timer::stop);
     host.hide_lock_screens();
     security::unlock_session();
+    set_unlocking(host, false);
+    host.set_global("Session", "locking", Value::Bool(false));
     host.set_global("Session", "locked", Value::Bool(false));
     host.set_global("Session", "authenticating", Value::Bool(false));
     host.set_global("Session", "message", string(""));
@@ -54,7 +98,7 @@ fn unlock(host: &ShellHost) {
 }
 
 fn authenticate(host: &ShellHost, password: String) {
-    if !security::session_locked() || AUTHENTICATING.replace(true) {
+    if !security::session_locked() || UNLOCKING.get() || AUTHENTICATING.replace(true) {
         return;
     }
     host.set_global("Session", "authenticating", Value::Bool(true));
@@ -147,11 +191,15 @@ pub fn install(host: &Rc<ShellHost>) {
         match event {
             LockEvent::Locked => {
                 host.set_global("Session", "locked", Value::Bool(true));
+                host.set_global("Session", "locking", Value::Bool(false));
                 set_locked_hint(true);
             }
             LockEvent::Finished => {
                 log::warn!("the compositor ended the session lock");
+                PENDING.with(Timer::stop);
                 host.hide_lock_screens();
+                set_unlocking(&host, false);
+                host.set_global("Session", "locking", Value::Bool(false));
                 host.set_global("Session", "locked", Value::Bool(false));
             }
         }
@@ -163,6 +211,19 @@ pub fn install(host: &Rc<ShellHost>) {
         Rc::new(|_| {
             // Not from inside a window's own callback: windows are created while locking.
             host::post(|host| lock(host));
+            Value::Void
+        }),
+    );
+    host.on_callback(
+        "Session",
+        "set-transitions",
+        Rc::new(|args| {
+            // Durations arrive in milliseconds.
+            let duration = |i| {
+                let ms = number_arg(args, i).unwrap_or(0.0).max(0.0);
+                Duration::from_millis(ms as u64).min(LONGEST_TRANSITION)
+            };
+            TRANSITIONS.set((duration(0), duration(1)));
             Value::Void
         }),
     );
@@ -201,7 +262,7 @@ pub fn install(host: &Rc<ShellHost>) {
                     }),
                     SessionEvent::Sleep(true) => host::post(|host| {
                         if LOCK_BEFORE_SLEEP.with(|l| l.get()) {
-                            lock(host);
+                            lock_now(host);
                         }
                     }),
                     SessionEvent::Sleep(false) => {}
