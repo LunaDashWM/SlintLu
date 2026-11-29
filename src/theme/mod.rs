@@ -7,6 +7,6 @@ pub mod fonts;
 mod palette;
 mod pywal;
 
-pub use accent::accent_of;
+pub use accent::{accent_like, accent_of};
 pub use config::{ThemeConfig, choose_palette, resolve, uses_dark_slot};
 pub use palette::{Color, Palette, preset, presets};

@@ -138,6 +138,19 @@ The screen backlight (laptops). External monitors are not covered.
 | `level` | `float` | read | 0..1 |
 | `set(level: float)` | callback | call |  |
 
+### Capture
+
+A still picture of a screen, for an eyedropper and the like. It is taken with grim, kept in memory only, and stays until `clear` or the next one.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `screen` | `string` | read | The screen's connector name once its picture is there; "" before and without one. |
+| `picture` | `image` | read | In physical pixels; empty with an `error` when it could not be taken. |
+| `error` | `string` | read |  |
+| `take(screen: string)` | callback | call | Takes one of the screen with this connector name, in the background. |
+| `clear()` | callback | call | Forgets it. |
+| `pixel(x: int, y: int)` | callback → `string` | call | The colour of a pixel as "#rrggbb" ("" without a picture). |
+
 ### ClipboardHistory
 
 Texts copied in this session (kept in memory only; secrets from password managers are skipped). Needs wlr-data-control.
@@ -545,6 +558,8 @@ The colour theme: a built-in palette (or pywal colours) chosen by the desktop's 
 | `radius` | `length` | read = `10px` |  |
 | `set-mode(mode: string)` | callback | call | "auto" (follow the desktop), "dark" or "light", for this session. |
 | `set-palette(name: string)` | callback | call | Uses a palette for the current mode, for this session. |
+| `color(text: string)` | callback → `color` | call | The colour a text like "#9ccbfb" names; transparent when it names none. |
+| `accent-like(text: string)` | callback → `string` | call | The accent with a colour's hue ("#rrggbb" to "#rrggbb"), at a light tone that reads on dark surfaces like those Files.accent takes from pictures; greys stay grey. |
 | `fonts` | `[string]` | read | Installed font families, sorted; filled in shortly after start. |
 | `monospace-font` | `string` | read | The desktop's monospace family (fontconfig's "monospace"), for numbers in columns; empty until known. |
 | `set-font-family(family: string)` | callback | call | Uses this font family for this session; "" goes back to theme.json's or the desktop's. |

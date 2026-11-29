@@ -36,6 +36,12 @@ export global Theme {
     // Uses a palette for the current mode, for this session.
     callback set-palette(name: string);
 
+    // The colour a text like "#9ccbfb" names; transparent when it names none.
+    pure callback color(text: string) -> color;
+    // The accent with a colour's hue ("#rrggbb" to "#rrggbb"), at a light tone that reads on
+    // dark surfaces like those Files.accent takes from pictures; greys stay grey.
+    pure callback accent-like(text: string) -> string;
+
     // Installed font families, sorted; filled in shortly after start.
     in property <[string]> fonts;
     // The desktop's monospace family (fontconfig's "monospace"), for numbers in columns; empty

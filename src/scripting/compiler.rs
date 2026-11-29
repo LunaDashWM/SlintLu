@@ -25,6 +25,7 @@ const RUNTIME_GLOBALS: &[&str] = &[
     "Network",
     "Power",
     "Theme",
+    "Capture",
     "I18n",
     "Apps",
     "Icons",

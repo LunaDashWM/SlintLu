@@ -3,6 +3,7 @@
 
 mod apps;
 mod audio;
+mod capture;
 mod clipboard;
 mod clock;
 mod files;
@@ -48,6 +49,7 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
     network::install(host);
     power::install(host);
     theme::install(host);
+    capture::install(host);
     i18n::install(host);
     icons::install(host);
     apps::install(host);

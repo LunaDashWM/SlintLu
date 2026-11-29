@@ -114,6 +114,23 @@ pub fn install(host: &Rc<ShellHost>) {
     );
     publish(host);
 
+    host.on_callback(
+        "Theme",
+        "color",
+        Rc::new(|args| {
+            let named = string_arg(args, 0).and_then(|text| Color::parse(&text));
+            named.map_or(Value::Brush(SlintColor::from_argb_u8(0, 0, 0, 0).into()), color)
+        }),
+    );
+    host.on_callback(
+        "Theme",
+        "accent-like",
+        Rc::new(|args| {
+            let named = string_arg(args, 0).and_then(|text| Color::parse(&text));
+            string(named.map_or_else(String::new, |c| theme::accent_like(c).into()))
+        }),
+    );
+
     std::thread::Builder::new()
         .name("slintlu-fonts".into())
         .spawn(|| {

@@ -1,0 +1,15 @@
+// A still picture of a screen, for an eyedropper and the like. It is taken with grim, kept in
+// memory only, and stays until `clear` or the next one.
+export global Capture {
+    // The screen's connector name once its picture is there; "" before and without one.
+    in property <string> screen;
+    // In physical pixels; empty with an `error` when it could not be taken.
+    in property <image> picture;
+    in property <string> error;
+    // Takes one of the screen with this connector name, in the background.
+    callback take(screen: string);
+    // Forgets it.
+    callback clear();
+    // The colour of a pixel as "#rrggbb" ("" without a picture).
+    pure callback pixel(x: int, y: int) -> string;
+}
