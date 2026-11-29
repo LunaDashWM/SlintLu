@@ -15,6 +15,8 @@ export global Files {
     in property <string> chosen;
     // Increases when the user picks something in a dialog opened by `choose`.
     in property <int> chosen-serial;
+    // A dialog opened by `choose` is open (or about to).
+    in property <bool> choosing;
     // Entries of a directory, directories first. `extensions` filters files: "png,jpg,webp".
     pure callback list(dir: string, extensions: string) -> [FileEntry];
     pure callback exists(path: string) -> bool;

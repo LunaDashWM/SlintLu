@@ -71,10 +71,7 @@ impl ActivationHandler for State {
         let mut options = data.udata.options.clone();
         options.activation_token = Some(token);
         let on_selected = data.udata.on_selected.clone();
-        std::thread::spawn(move || match file_chooser::choose(&options) {
-            Ok(path) => on_selected(path),
-            Err(e) => log::warn!("file chooser: {e}"),
-        });
+        std::thread::spawn(move || file_chooser::answer(&options, &*on_selected));
     }
 }
 

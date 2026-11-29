@@ -1,6 +1,6 @@
 //! The `Files` global: directory listings, images and background thumbnails.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -22,6 +22,7 @@ thread_local! {
     static ACCENTS: RefCell<HashMap<PathBuf, Option<Color>>> = RefCell::default();
     static REVISION: RefCell<u32> = const { RefCell::new(0) };
     static CHOSEN: RefCell<u32> = const { RefCell::new(0) };
+    static CHOOSING: Cell<i32> = const { Cell::new(0) };
 }
 
 fn bump_revision(host: &ShellHost) {
@@ -82,11 +83,20 @@ fn accent(path: PathBuf) -> Value {
     Value::Brush(slint::Color::from_argb_u8(0, 0, 0, 0).into())
 }
 
+/// Counts the open dialogs.
+fn set_choosing(host: &ShellHost, change: i32) {
+    let open = CHOOSING.get() + change;
+    CHOOSING.set(open);
+    host.set_global("Files", "choosing", Value::Bool(open > 0));
+}
+
 /// Opens the portal's file chooser off the UI thread and publishes the choice.
-fn choose(options: ChooseOptions) {
+fn choose(host: &ShellHost, options: ChooseOptions) {
+    set_choosing(host, 1);
     file_chooser::request(ChooseRequest {
         options,
         on_selected: Arc::new(|path| {
+            host::post(|host| set_choosing(host, -1));
             if let Some(path) = path {
                 host::post(move |host| {
                     let serial = CHOSEN.with(|c| {
@@ -127,24 +137,29 @@ pub fn install(host: &Rc<ShellHost>) {
             string(dir.map(|d| d.to_string_lossy().into_owned()).unwrap_or_default())
         }),
     );
+    let weak = Rc::downgrade(host);
     host.on_callback(
         "Files",
         "choose",
-        Rc::new(|args| {
+        Rc::new(move |args| {
+            let Some(host) = weak.upgrade() else { return Value::Void };
             let folder = string_arg(args, 3).filter(|f| !f.is_empty());
-            choose(ChooseOptions {
-                title: string_arg(args, 0).unwrap_or_default(),
-                parent_window: slintlu::x11_parent_window().unwrap_or_default(),
-                activation_token: None,
-                extensions: string_arg(args, 1)
-                    .unwrap_or_default()
-                    .split(',')
-                    .map(|e| e.trim().to_ascii_lowercase())
-                    .filter(|e| !e.is_empty())
-                    .collect(),
-                directory: matches!(args.get(2), Some(Value::Bool(true))),
-                folder: folder.map(|f| files::expand_home(&f)),
-            });
+            choose(
+                &host,
+                ChooseOptions {
+                    title: string_arg(args, 0).unwrap_or_default(),
+                    parent_window: slintlu::x11_parent_window().unwrap_or_default(),
+                    activation_token: None,
+                    extensions: string_arg(args, 1)
+                        .unwrap_or_default()
+                        .split(',')
+                        .map(|e| e.trim().to_ascii_lowercase())
+                        .filter(|e| !e.is_empty())
+                        .collect(),
+                    directory: matches!(args.get(2), Some(Value::Bool(true))),
+                    folder: folder.map(|f| files::expand_home(&f)),
+                },
+            );
             Value::Void
         }),
     );

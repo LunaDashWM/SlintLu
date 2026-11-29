@@ -76,10 +76,16 @@ pub fn request(request: ChooseRequest) {
         return;
     }
 
-    std::thread::spawn(move || match choose(&options) {
-        Ok(path) => on_selected(path),
-        Err(e) => log::warn!("file chooser: {e}"),
-    });
+    std::thread::spawn(move || answer(&options, &*on_selected));
+}
+
+/// Lets the user choose and tells `on_selected`, also when nothing was chosen or the portal
+/// failed. Blocking.
+pub(crate) fn answer(options: &ChooseOptions, on_selected: &dyn Fn(Option<PathBuf>)) {
+    on_selected(choose(options).unwrap_or_else(|e| {
+        log::warn!("file chooser: {e}");
+        None
+    }));
 }
 
 /// The portal's glob patterns for `extensions`, in both cases (the patterns are case

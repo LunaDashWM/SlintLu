@@ -265,6 +265,7 @@ Directories and images, e.g. for a wallpaper picker.
 | `revision` | `int` | read | Increases when thumbnails and other pictures made in the background finish; pass it to `thumbnail`, `shaped` and the like to show them as they appear. |
 | `chosen` | `string` | read | The path picked in the dialog `choose` opened; read it when `chosen-serial` changes. |
 | `chosen-serial` | `int` | read | Increases when the user picks something in a dialog opened by `choose`. |
+| `choosing` | `bool` | read | A dialog opened by `choose` is open (or about to). |
 | `list(dir: string, extensions: string)` | callback → `[FileEntry]` | call | Entries of a directory, directories first. `extensions` filters files: "png,jpg,webp". |
 | `exists(path: string)` | callback → `bool` | call |  |
 | `kind(path: string)` | callback → `string` | call | "directory", "image" (png, jpg, jpeg, webp, bmp, gif), "video" (mp4, webm, mkv, mov, m4v), "file", or "" when the path does not exist. |
