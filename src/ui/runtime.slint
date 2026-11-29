@@ -48,4 +48,6 @@ export global SlintLuRuntime {
     in-out property <PanelSettings> panel;
     in-out property <string> app-id;
     callback panel-changed();
+    // Increases when the window loses the keyboard (see PanelWindow.keyboard-lost).
+    in property <int> keyboard-losses;
 }

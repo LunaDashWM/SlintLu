@@ -218,6 +218,19 @@ impl ShellHost {
         instances.iter().for_each(f);
     }
 
+    /// Tells `window` that it lost the keyboard (`PanelWindow.keyboard-lost`).
+    pub fn keyboard_lost(&self, window: &slint::Window) {
+        self.each_instance(|instance| {
+            if !std::ptr::eq(instance.window(), window) {
+                return;
+            }
+            let property = ("SlintLuRuntime", "keyboard-losses");
+            if let Ok(Value::Number(n)) = instance.get_global_property(property.0, property.1) {
+                bridge::apply_property(instance, property.0, property.1, Value::Number(n + 1.0));
+            }
+        });
+    }
+
     /// Adds panels for new outputs, removes those of vanished ones and refreshes screen info.
     pub fn outputs_changed(&self) {
         let outputs = slintlu::outputs();

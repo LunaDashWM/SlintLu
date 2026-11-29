@@ -78,6 +78,7 @@ A wlr-layer-shell surface: bars, docks, wallpapers, overlays, notifications … 
 | `click-through` | `bool` | set = `false` | Let the pointer through to what is behind (Wayland): for decorations that cover others. |
 | `show-on` | `[string]` | set = `[]` | Connector names of the screens to appear on, e.g. ["DP-1"]. Empty means all screens. |
 | `shown` | `bool` | set = `true` | Whether the panel is mapped. Toggle it to build popups, menus and drawers. |
+| `keyboard-lost()` | callback | call | Something that is not the shell's took the keyboard, which this window still asks for: a window that appeared, say. The keys go there now. Close this one, or hide it and show it again to take the keyboard back. Not called for other windows of the shell. Wayland only. |
 | `ready()` | callback | call | Runs once SlintLu has connected the services (and set `Shell.screen`). `init` runs too early for that: call service callbacks such as `Shared.set-string` from here instead. |
 
 ### PluginComponent (inherits `Rectangle`)

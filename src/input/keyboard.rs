@@ -1,5 +1,6 @@
 //! Keyboard focus and key events.
 
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use slint::SharedString;
@@ -73,6 +74,33 @@ impl State {
     }
 }
 
+type LostListener = Rc<dyn Fn(&slint::Window)>;
+
+thread_local! {
+    static LOST_LISTENERS: RefCell<Vec<LostListener>> = const { RefCell::new(Vec::new()) };
+}
+
+impl State {
+    /// Tells the listeners about a window that lost the keyboard to something that is not ours
+    /// although it still asks for it. Call after a batch of events: where the keyboard went
+    /// follows where it left in the same one.
+    pub(crate) fn report_lost_keyboard(&mut self) {
+        let Some(window) = self.keyboard_left.take().and_then(|w| w.upgrade()) else { return };
+        if !window.is_shown() || !window.wants_keyboard() {
+            return;
+        }
+        let listeners = LOST_LISTENERS.with_borrow(Clone::clone);
+        listeners.iter().for_each(|listener| listener(window.slint_window()));
+    }
+}
+
+/// Registers a callback for a shown layer window losing the keyboard, although it still asks for
+/// it, to something that is not a window of this process: one that appeared and was focused, say.
+/// Wayland only.
+pub fn on_keyboard_lost(listener: impl Fn(&slint::Window) + 'static) {
+    LOST_LISTENERS.with_borrow_mut(|l| l.push(Rc::new(listener)));
+}
+
 impl KeyboardHandler for State {
     fn enter(
         &mut self,
@@ -91,6 +119,7 @@ impl KeyboardHandler for State {
         );
         self.keyboard_focus = window.as_ref().map(Rc::downgrade);
         if let Some(window) = window {
+            self.keyboard_left = None;
             window.dispatch(WindowEvent::WindowActiveChanged(true));
         }
     }
@@ -104,6 +133,7 @@ impl KeyboardHandler for State {
         _: u32,
     ) {
         if let Some(window) = self.keyboard_focus.take().and_then(|w| w.upgrade()) {
+            self.keyboard_left = Some(Rc::downgrade(&window));
             window.dispatch(WindowEvent::WindowActiveChanged(false));
         }
         self.modifier_keys = ModifierKeys::default();

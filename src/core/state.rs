@@ -28,6 +28,8 @@ pub(crate) struct State {
     shm: Shm,
     pub devices: SeatDevices,
     pub keyboard_focus: Option<Weak<WaylandWindow>>,
+    /// The window the keyboard left, until it is known where it went.
+    pub keyboard_left: Option<Weak<WaylandWindow>>,
     pub modifier_keys: crate::input::ModifierKeys,
     pub quit: bool,
 }
@@ -48,6 +50,7 @@ impl State {
             ctx,
             loop_handle,
             keyboard_focus: None,
+            keyboard_left: None,
             modifier_keys: Default::default(),
             quit: false,
         }

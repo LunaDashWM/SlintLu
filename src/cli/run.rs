@@ -29,6 +29,9 @@ pub fn run(args: RunArgs) -> Result<(), String> {
     slintlu::on_outputs_changed(|| {
         host::with(|host| host.outputs_changed());
     });
+    slintlu::on_keyboard_lost(|window| {
+        host::with(|host| host.keyboard_lost(window));
+    });
 
     let _watcher = if args.no_reload {
         None

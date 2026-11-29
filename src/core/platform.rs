@@ -173,6 +173,7 @@ impl Platform for WaylandPlatform {
             if let Err(e) = event_loop.dispatch(timeout, &mut state) {
                 break Err(PlatformError::from(format!("event loop error: {e}")));
             }
+            state.report_lost_keyboard();
             if state.quit {
                 break Ok(());
             }

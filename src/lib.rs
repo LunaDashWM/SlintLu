@@ -70,6 +70,7 @@ mod window;
 mod x11;
 
 pub use core::WaylandPlatform;
+pub use input::keyboard::on_keyboard_lost;
 pub use input::text_input::on_composing_changed;
 pub use output::{OutputInfo, on_outputs_changed, outputs};
 pub use platform::{

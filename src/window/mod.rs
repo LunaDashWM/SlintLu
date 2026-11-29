@@ -16,7 +16,7 @@ use smithay_client_toolkit::reexports::client::protocol::wl_surface::WlSurface;
 use crate::core::context::Context;
 use crate::render::{RendererKind, WindowRenderer};
 use crate::shell::RoleObject;
-use crate::shell::config::SurfaceRole;
+use crate::shell::config::{KeyboardMode, SurfaceRole};
 
 /// Geometry and frame bookkeeping, all in plain cells so that no borrow is ever held while
 /// Slint code runs.
@@ -106,6 +106,11 @@ impl WaylandWindow {
     /// Whether the window is currently shown.
     pub fn is_shown(&self) -> bool {
         self.frame.shown.get() && self.frame.configured.get()
+    }
+
+    /// Whether it is a layer surface that can take the keyboard.
+    pub(crate) fn wants_keyboard(&self) -> bool {
+        matches!(&*self.role.borrow(), SurfaceRole::Layer(c) if c.keyboard != KeyboardMode::None)
     }
 
     /// The current role.
