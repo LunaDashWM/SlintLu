@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: awalsh128/cache-apt-pkgs-action@v1
+      - uses: awalsh128/cache-apt-pkgs-action@v2
         with:
           packages: ${{ env.BUILD_PACKAGES }}
           version: build-2
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
       # Caches the Nix store between runs (GitHub Actions cache, no account needed).
       - uses: nix-community/cache-nix-action@v7
         with:
