@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{Model, ModelRc, SharedString, VecModel};
 use slint_interpreter::{ComponentInstance, Struct, Value};
 use slintlu::OutputInfo;
 
@@ -20,8 +20,15 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    pub fn set_property(&self, global: &str, property: &str, value: Value) {
-        self.properties.borrow_mut().insert((global.into(), property.into()), value);
+    /// Returns whether the value changed.
+    pub fn set_property(&self, global: &str, property: &str, value: Value) -> bool {
+        let mut properties = self.properties.borrow_mut();
+        let key = (global.to_owned(), property.to_owned());
+        if properties.get(&key).is_some_and(|old| same(old, &value)) {
+            return false;
+        }
+        properties.insert(key, value);
+        true
     }
 
     pub fn set_callback(&self, global: &str, callback: &str, handler: Handler) {
@@ -41,6 +48,16 @@ impl Bridge {
         for ((global, callback), handler) in self.callbacks.borrow().iter() {
             apply_callback(instance, global, callback, handler.clone());
         }
+    }
+}
+
+/// Like `==`, but lists are the same when their items are.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Model(a), Value::Model(b)) => {
+            a.row_count() == b.row_count() && a.iter().zip(b.iter()).all(|(a, b)| same(&a, &b))
+        }
+        _ => a == b,
     }
 }
 
@@ -124,6 +141,21 @@ pub fn string_arg(args: &[Value], index: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_changed_value_is_set_again() {
+        let bridge = Bridge::default();
+        let list = |values: &[f64]| list_value(values.iter().map(|v| Value::Number(*v)));
+        let set = |value: Value| bridge.set_property("System", "x", value);
+        assert!(set(list(&[1.0, 2.0])));
+        assert!(!set(list(&[1.0, 2.0])));
+        assert!(set(list(&[1.0, 3.0])));
+        assert!(set(list(&[1.0])));
+        assert!(set(list(&[])));
+        assert!(set(Value::Number(0.0)));
+        assert!(!set(Value::Number(0.0)));
+        assert!(bridge.set_property("System", "y", Value::Number(0.0)));
+    }
 
     #[test]
     fn screen_struct_has_all_fields() {

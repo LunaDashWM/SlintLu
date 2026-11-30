@@ -45,7 +45,7 @@ impl History {
 
     /// The samples as fractions of `scale`.
     fn value(&self, scale: f64) -> Value {
-        list_value(self.0.iter().map(|v| number(if scale > 0.0 { v / scale } else { 0.0 })))
+        list_value(self.0.iter().map(|v| rounded(if scale > 0.0 { v / scale } else { 0.0 }, 0.005)))
     }
 }
 
@@ -65,18 +65,27 @@ fn number(value: impl Into<f64>) -> Value {
     Value::Number(value.into())
 }
 
+/// `value` in steps of `step`: changes too small to show need not redraw anything.
+fn rounded(value: impl Into<f64>, step: f64) -> Value {
+    Value::Number((value.into() / step).round() * step)
+}
+
 fn poll(host: &ShellHost, samplers: &mut Samplers) {
     let (cpu, cores) = samplers.cpu.sample();
-    host.set_global("System", "cpu", number(cpu));
-    host.set_global("System", "cpu-cores", list_value(cores.into_iter().map(number)));
+    host.set_global("System", "cpu", rounded(cpu, 0.01));
+    host.set_global(
+        "System",
+        "cpu-cores",
+        list_value(cores.into_iter().map(|core| rounded(core, 0.01))),
+    );
     samplers.cpu_history.push(cpu.into());
     host.set_global("System", "cpu-history", samplers.cpu_history.value(1.0));
 
     let memory = system::memory();
-    host.set_global("System", "memory", number(memory.usage()));
+    host.set_global("System", "memory", rounded(memory.usage(), 0.01));
     samplers.memory_history.push(memory.usage().into());
     host.set_global("System", "memory-history", samplers.memory_history.value(1.0));
-    host.set_global("System", "swap", number(memory.swap_usage()));
+    host.set_global("System", "swap", rounded(memory.swap_usage(), 0.01));
     host.set_global(
         "System",
         "memory-text",
@@ -84,7 +93,7 @@ fn poll(host: &ShellHost, samplers: &mut Samplers) {
     );
 
     if let Some(disk) = system::disk_usage(Path::new("/")) {
-        host.set_global("System", "disk", number(disk.usage()));
+        host.set_global("System", "disk", rounded(disk.usage(), 0.01));
         host.set_global(
             "System",
             "disk-text",
@@ -94,15 +103,13 @@ fn poll(host: &ShellHost, samplers: &mut Samplers) {
 
     let temperatures = system::temperatures();
     let hottest = system::headline_temperature(&temperatures);
-    host.set_global("System", "temperature", number(hottest));
+    host.set_global("System", "temperature", rounded(hottest, 1.0));
     host.set_global(
         "System",
         "temperatures",
-        list_value(
-            temperatures.iter().map(|t| {
-                struct_value([("label", string(&t.label)), ("celsius", number(t.celsius))])
-            }),
-        ),
+        list_value(temperatures.iter().map(|t| {
+            struct_value([("label", string(&t.label)), ("celsius", rounded(t.celsius, 1.0))])
+        })),
     );
 
     let traffic = samplers.network.sample();
@@ -198,8 +205,8 @@ fn publish_gpu(host: &ShellHost, sample: Option<GpuSample>, history: &History) {
     let sample = sample.as_ref();
     host.set_global("System", "gpu-available", Value::Bool(sample.is_some()));
     let sample = sample.copied().unwrap_or_default();
-    host.set_global("System", "gpu", number(sample.load));
-    host.set_global("System", "gpu-memory", number(sample.memory_usage()));
+    host.set_global("System", "gpu", rounded(sample.load, 0.01));
+    host.set_global("System", "gpu-memory", rounded(sample.memory_usage(), 0.01));
     host.set_global(
         "System",
         "gpu-memory-text",
@@ -213,8 +220,8 @@ fn publish_gpu(host: &ShellHost, sample: Option<GpuSample>, history: &History) {
             )
         }),
     );
-    host.set_global("System", "gpu-temperature", number(sample.temperature));
-    host.set_global("System", "gpu-power", number(sample.power));
+    host.set_global("System", "gpu-temperature", rounded(sample.temperature, 1.0));
+    host.set_global("System", "gpu-power", rounded(sample.power, 1.0));
     host.set_global("System", "gpu-clock", number(sample.clock));
     host.set_global("System", "gpu-history", history.value(1.0));
 }

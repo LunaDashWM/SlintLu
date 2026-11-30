@@ -131,12 +131,14 @@ impl ShellHost {
         true
     }
 
-    /// Publishes a global property value to all windows, now and after reloads.
+    /// Publishes a global property value to all windows, now and after reloads. Does nothing
+    /// while it stays the same, so services may publish as often as they read.
     pub fn set_global(&self, global: &str, property: &str, value: Value) {
-        self.each_instance(|instance| {
-            bridge::apply_property(instance, global, property, value.clone())
-        });
-        self.bridge.set_property(global, property, value);
+        if self.bridge.set_property(global, property, value.clone()) {
+            self.each_instance(|instance| {
+                bridge::apply_property(instance, global, property, value.clone())
+            });
+        }
     }
 
     /// Implements a global callback natively in all windows, now and after reloads.

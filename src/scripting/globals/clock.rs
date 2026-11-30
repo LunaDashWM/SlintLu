@@ -7,7 +7,7 @@ use slint_interpreter::Value;
 use slintlu::time;
 
 use crate::scripting::ShellHost;
-use chrono::Datelike;
+use chrono::{Datelike, Timelike};
 
 use crate::scripting::bridge::{
     apply_property, bool_arg, list_value, number_arg, string, string_arg, struct_value,
@@ -22,6 +22,17 @@ fn format(instance: &slint_interpreter::ComponentInstance, name: &str, fallback:
 
 fn tick(host: &ShellHost) {
     let now = time::now();
+    for (name, value) in [
+        ("hour", now.hour() as i32),
+        ("minute", now.minute() as i32),
+        ("second", now.second() as i32),
+        ("year", now.year()),
+        ("month", now.month() as i32),
+        ("day", now.day() as i32),
+        ("weekday", now.weekday().number_from_monday() as i32),
+    ] {
+        host.set_global("Clock", name, Value::Number(value.into()));
+    }
     // Formats are per window, so every instance formats its own reading.
     host.each_instance(|instance| {
         let reading = time::read(
@@ -31,18 +42,6 @@ fn tick(host: &ShellHost) {
         );
         apply_property(instance, "Clock", "time", string(&reading.time));
         apply_property(instance, "Clock", "date", string(&reading.date));
-        apply_property(instance, "Clock", "hour", Value::Number(reading.hour.into()));
-        apply_property(instance, "Clock", "minute", Value::Number(reading.minute.into()));
-        apply_property(instance, "Clock", "second", Value::Number(reading.second.into()));
-        apply_property(instance, "Clock", "year", Value::Number(now.year().into()));
-        apply_property(instance, "Clock", "month", Value::Number(now.month().into()));
-        apply_property(instance, "Clock", "day", Value::Number(now.day().into()));
-        apply_property(
-            instance,
-            "Clock",
-            "weekday",
-            Value::Number(now.weekday().number_from_monday().into()),
-        );
     });
 }
 
