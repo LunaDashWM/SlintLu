@@ -172,7 +172,7 @@ impl WaylandWindow {
         }
     }
 
-    pub(super) fn apply_scale(&self, scale: f32) {
+    fn apply_scale(&self, scale: f32) {
         if self.frame.scale.replace(scale) == scale {
             return;
         }

@@ -67,24 +67,15 @@ pub fn post(f: impl FnOnce(&Rc<ShellHost>) + Send + 'static) {
     });
 }
 
-/// How long after loading the warm-up starts, and the pause between two windows.
-const WARM_UP_DELAY: Duration = Duration::from_secs(2);
-const WARM_UP_STEP: Duration = Duration::from_millis(150);
+/// How long after loading the memory it no longer needs is given back.
+const TRIM_DELAY: Duration = Duration::from_secs(2);
 
-fn warm_up_next(mut pending: Vec<slint::Weak<ComponentInstance>>, delay: Duration) {
-    slint::Timer::single_shot(delay, move || {
-        while let Some(weak) = pending.pop() {
-            if let Some(instance) = weak.upgrade()
-                && let Some(window) = slintlu::window_for(instance.window())
-                && !window.is_shown()
-            {
-                window.warm_up();
-                break;
-            }
-        }
-        if !pending.is_empty() {
-            warm_up_next(pending, WARM_UP_STEP);
-        }
+/// Compiling and creating the windows leaves much free memory behind, which malloc keeps.
+fn trim_memory_later() {
+    #[cfg(target_env = "gnu")]
+    slint::Timer::single_shot(TRIM_DELAY, || {
+        // SAFETY: malloc_trim has no preconditions.
+        unsafe { libc::malloc_trim(0) };
     });
 }
 
@@ -136,15 +127,8 @@ impl ShellHost {
         self.instantiate();
         super::globals::refresh(self);
         super::globals::plugins_loaded(self);
-        self.warm_up_later();
+        trim_memory_later();
         true
-    }
-
-    /// Once the shell has settled, draws each hidden panel once off screen, one per tick, so
-    /// opening one for the first time does not start with a long frame.
-    fn warm_up_later(&self) {
-        let pending = self.entries.borrow().iter().map(|e| e.instance.as_weak()).collect();
-        warm_up_next(pending, WARM_UP_DELAY);
     }
 
     /// Publishes a global property value to all windows, now and after reloads.
