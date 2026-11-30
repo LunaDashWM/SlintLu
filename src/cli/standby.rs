@@ -17,6 +17,12 @@ pub fn prepare(config: &Path, renderer: RendererKind) -> Option<Compilation> {
     slintlu::prepare_renderer(renderer);
     let compiled = scripting::compile(config);
     log::info!("compiled {}, waiting for the compositor", config.display());
+    // Compiling leaves much free memory behind; nothing is on screen to hold up now.
+    #[cfg(target_env = "gnu")]
+    // SAFETY: malloc_trim has no preconditions and may run beside other threads.
+    unsafe {
+        libc::malloc_trim(0);
+    }
     let mut input = Vec::new();
     std::io::stdin().read_to_end(&mut input).ok()?;
     let changes = parse(&input)?;
