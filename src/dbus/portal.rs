@@ -1,6 +1,8 @@
 //! Appearance settings (dark mode, accent colour, interface font) from the XDG desktop portal.
 
-use futures_util::StreamExt;
+use std::future::ready;
+
+use futures_util::{StreamExt, stream};
 use zbus::{Connection, OwnedVariant, Variant, proxy};
 
 const APPEARANCE: &str = "org.freedesktop.appearance";
@@ -132,9 +134,8 @@ impl Portal {
         Ok(Self { connection: zbus::block_on(Connection::session())? })
     }
 
-    async fn read(&self) -> zbus::Result<Appearance> {
-        let settings = SettingsProxy::new(&self.connection).await?;
-        let mut appearance = Appearance::default();
+    /// What the portal does not answer stays as it is.
+    async fn read(settings: &SettingsProxy<'_>, appearance: &mut Appearance) {
         for (namespace, key) in [
             (APPEARANCE, "color-scheme"),
             (APPEARANCE, "accent-color"),
@@ -142,24 +143,41 @@ impl Portal {
             (INTERFACE, FONT_NAME),
         ] {
             if let Ok(value) = settings.read_one(namespace, key).await {
-                apply(&mut appearance, namespace, key, &value);
+                apply(appearance, namespace, key, &value);
             }
         }
-        Ok(appearance)
     }
 
     pub fn appearance(&self) -> zbus::Result<Appearance> {
-        zbus::block_on(self.read())
-    }
-
-    /// Blocks, calling `on_change` initially and whenever an appearance setting changes.
-    pub fn watch(&self, mut on_change: impl FnMut(&Appearance)) -> zbus::Result<()> {
         zbus::block_on(async {
             let settings = SettingsProxy::new(&self.connection).await?;
-            let mut changes = settings.receive_setting_changed().await?;
-            let mut appearance = self.read().await?;
+            let mut appearance = Appearance::default();
+            Self::read(&settings, &mut appearance).await;
+            Ok(appearance)
+        })
+    }
+
+    /// Blocks, calling `on_change` initially, whenever an appearance setting changes and when
+    /// the portal starts again. `appearance` holds until the portal answers.
+    pub fn watch(
+        &self,
+        mut appearance: Appearance,
+        mut on_change: impl FnMut(&Appearance),
+    ) -> zbus::Result<()> {
+        zbus::block_on(async {
+            let settings = SettingsProxy::new(&self.connection).await?;
+            let changes = settings.receive_setting_changed().await?.map(Some);
+            let starts = settings.inner().receive_owner_changed().await?;
+            let starts = starts.filter_map(|owner| ready(owner.map(|_| None)));
+            let mut events = stream::select(changes, starts);
+            Self::read(&settings, &mut appearance).await;
             on_change(&appearance);
-            while let Some(signal) = changes.next().await {
+            while let Some(event) = events.next().await {
+                let Some(signal) = event else {
+                    Self::read(&settings, &mut appearance).await;
+                    on_change(&appearance);
+                    continue;
+                };
                 let Ok(args) = signal.args() else { continue };
                 if apply(&mut appearance, args.namespace, args.key, &args.value) {
                     on_change(&appearance);

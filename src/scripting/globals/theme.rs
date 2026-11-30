@@ -106,7 +106,20 @@ pub fn load_config(host: &ShellHost) {
     publish(host);
 }
 
+/// What a compositor that starts the shell says the desktop looks like, so the first frame
+/// need not wait for the portal.
+fn initial_appearance() -> Option<Appearance> {
+    let color_scheme = match std::env::var("SLINTLU_COLOR_SCHEME").ok()?.as_str() {
+        "dark" => ColorScheme::Dark,
+        "light" => ColorScheme::Light,
+        _ => return None,
+    };
+    Some(Appearance { color_scheme, ..Default::default() })
+}
+
 pub fn install(host: &Rc<ShellHost>) {
+    let initial = initial_appearance();
+    STATE.with(|s| s.borrow_mut().appearance = initial.clone());
     host.set_global(
         "Theme",
         "palettes",
@@ -178,7 +191,7 @@ pub fn install(host: &Rc<ShellHost>) {
     if let Ok(portal) = Portal::connect() {
         spawn_watcher("theme", move || {
             portal
-                .watch(|appearance| {
+                .watch(initial.clone().unwrap_or_default(), |appearance| {
                     let appearance = appearance.clone();
                     host::post(move |host| {
                         STATE.with(|s| s.borrow_mut().appearance = Some(appearance));
