@@ -16,6 +16,23 @@ pub use kind::RendererKind;
 
 use crate::core::context::Context;
 
+/// Starts opening what windows with this renderer will need, before the display server is
+/// there. Optional: the first window does it otherwise.
+pub fn prepare_renderer(kind: RendererKind) {
+    #[cfg(feature = "vulkan")]
+    if kind.candidates().first() == Some(&RendererKind::Vulkan) {
+        gpu::prepare();
+    }
+    #[cfg(not(feature = "vulkan"))]
+    let _ = kind;
+}
+
+/// Waits for what [`prepare_renderer`] started.
+pub fn finish_preparing() {
+    #[cfg(feature = "vulkan")]
+    gpu::finish_preparing();
+}
+
 pub(crate) enum WindowRenderer {
     Software(Box<software::SoftwareBackend>),
     #[cfg(feature = "opengl")]

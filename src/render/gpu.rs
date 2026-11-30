@@ -4,6 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
+use std::sync::Mutex;
+use std::thread::JoinHandle;
 
 use raw_window_handle::{
     RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle,
@@ -54,6 +56,36 @@ pub(crate) struct GpuContext {
     queue: wgpu::Queue,
 }
 
+/// The thread opening a device early, and the device once it did.
+static PREPARING: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+static PREPARED: Mutex<Option<GpuContext>> = Mutex::new(None);
+
+/// Starts opening the device on a thread, before there is a window to present to.
+pub(crate) fn prepare() {
+    let open = || match GpuContext::open(vulkan_instance(), None) {
+        Ok(gpu) => *PREPARED.lock().unwrap() = Some(gpu),
+        Err(e) => log::debug!("cannot open the GPU early: {e}"),
+    };
+    match std::thread::Builder::new().name("slintlu-gpu".into()).spawn(open) {
+        Ok(thread) => *PREPARING.lock().unwrap() = Some(thread),
+        Err(e) => log::warn!("cannot open the GPU early: {e}"),
+    }
+}
+
+/// Waits until the device is open, or could not be opened.
+pub(crate) fn finish_preparing() {
+    let thread = PREPARING.lock().unwrap().take();
+    if thread.is_some_and(|thread| thread.join().is_err()) {
+        log::warn!("opening the GPU early failed");
+    }
+}
+
+fn vulkan_instance() -> wgpu::Instance {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    descriptor.backends = wgpu::Backends::VULKAN;
+    wgpu::Instance::new(descriptor)
+}
+
 fn create_surface(
     instance: &wgpu::Instance,
     native: &NativeWindow,
@@ -85,17 +117,33 @@ impl GpuContext {
     }
 
     fn new(native: &NativeWindow) -> Result<(Rc<Self>, wgpu::Surface<'static>), String> {
-        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
-        descriptor.backends = wgpu::Backends::VULKAN;
-        let instance = wgpu::Instance::new(descriptor);
-        let wgpu_surface = create_surface(&instance, native)?;
+        finish_preparing();
+        let prepared = PREPARED.lock().unwrap().take();
+        if let Some(gpu) = prepared {
+            match create_surface(&gpu.instance, native) {
+                Ok(surface) if gpu.adapter.is_surface_supported(&surface) => {
+                    return Ok((Rc::new(gpu), surface));
+                }
+                _ => log::info!("the GPU opened early cannot show windows, choosing again"),
+            }
+        }
+        let instance = vulkan_instance();
+        let surface = create_surface(&instance, native)?;
+        let gpu = Self::open(instance, Some(&surface))?;
+        Ok((Rc::new(gpu), surface))
+    }
 
+    /// Opens a device, one that can present to `surface` if there is one already.
+    fn open(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'static>>,
+    ) -> Result<Self, String> {
         // Prefer a real GPU; fall back to a software implementation (e.g. lavapipe in virtual
         // machines and CI) when no hardware adapter can present to this surface.
         let request = |force_fallback_adapter| {
             pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::LowPower,
-                compatible_surface: Some(&wgpu_surface),
+                compatible_surface: surface,
                 force_fallback_adapter,
                 ..Default::default()
             }))
@@ -126,15 +174,13 @@ impl GpuContext {
             log::error!("wgpu error: {error}");
         }));
 
-        Ok((Rc::new(Self { instance, adapter, device, queue }), wgpu_surface))
+        Ok(Self { instance, adapter, device, queue })
     }
 }
 
 /// Lists Vulkan adapters (for diagnostics).
 pub(crate) fn probe() -> Result<String, String> {
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
-    descriptor.backends = wgpu::Backends::VULKAN;
-    let instance = wgpu::Instance::new(descriptor);
+    let instance = vulkan_instance();
     let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
     if adapters.is_empty() {
         return Err("no Vulkan adapter (is a Vulkan driver installed?)".into());

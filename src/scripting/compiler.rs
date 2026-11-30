@@ -49,8 +49,11 @@ pub struct Compiled {
     pub result: CompilationResult,
 }
 
-/// Compiles `config`; on failure returns the diagnostics to show.
-pub fn compile(config: &Path) -> Result<Compiled, Vec<Diagnostic>> {
+/// A compiled configuration, or the diagnostics to show.
+pub type Compilation = Result<Compiled, Vec<Diagnostic>>;
+
+/// Compiles `config`. Needs no display server.
+pub fn compile(config: &Path) -> Compilation {
     let library = library::install().map_err(|e| {
         log::error!("cannot install the @slintlu library: {e}");
         Vec::new()

@@ -111,9 +111,14 @@ impl ShellHost {
     /// Compiles the configuration and replaces all windows. On compile errors the running shell
     /// is kept and `false` is returned.
     pub fn load(&self) -> bool {
+        self.load_compiled(compiler::compile(&self.config))
+    }
+
+    /// Does the rest of [`Self::load`] with the result of compiling the configuration.
+    pub fn load_compiled(&self, compiled: compiler::Compilation) -> bool {
         super::globals::load_translations(self);
         super::globals::load_theme(self);
-        let compiled = match compiler::compile(&self.config) {
+        let compiled = match compiled {
             Ok(compiled) => compiled,
             Err(diagnostics) => {
                 slint_interpreter::print_diagnostics(&diagnostics);

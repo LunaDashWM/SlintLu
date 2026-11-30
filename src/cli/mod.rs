@@ -7,6 +7,7 @@ mod msg;
 mod outputs;
 mod run;
 mod signals;
+mod standby;
 mod workspaces;
 
 use std::path::PathBuf;
@@ -80,6 +81,11 @@ pub struct RunArgs {
     /// Do not reload when configuration files change.
     #[arg(long)]
     no_reload: bool,
+
+    /// Compile the shell and open the GPU now, but start only when the compositor says so on
+    /// standard input. For compositors that start their shell before they are ready.
+    #[arg(long)]
+    standby: bool,
 }
 
 pub fn main() -> ExitCode {

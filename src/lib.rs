@@ -76,7 +76,7 @@ pub use output::{OutputInfo, on_outputs_changed, outputs};
 pub use platform::{
     Backend, PlatformConfig, ShellWindow, active_backend, init, window_for, x11_parent_window,
 };
-pub use render::RendererKind;
+pub use render::{RendererKind, finish_preparing, prepare_renderer};
 pub use shell::config::{
     Anchors, ExclusiveZone, KeyboardMode, Layer, LayerConfig, Margins, SurfaceRole,
 };

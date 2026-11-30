@@ -11,5 +11,5 @@ pub mod library;
 mod panel;
 mod plugins;
 
-pub use compiler::compile;
+pub use compiler::{Compilation, compile};
 pub use host::ShellHost;
