@@ -29,17 +29,28 @@ fn network_value(network: &WifiNetwork) -> Value {
     ])
 }
 
+fn publish_networks(host: &ShellHost, networks: zbus::Result<Vec<WifiNetwork>>) {
+    match networks {
+        Ok(networks) => {
+            host.set_global("Network", "networks", list_value(networks.iter().map(network_value)));
+        }
+        Err(e) => log::info!("network: cannot list Wi-Fi networks: {e}"),
+    }
+}
+
+/// `ssid` is the network being connected to.
+fn connecting(host: &ShellHost, ssid: &str) -> bool {
+    host.global_property("Network", "connecting") == Some(string(ssid))
+}
+
 /// Lists the networks in range on a thread and publishes them.
 fn list_networks() {
-    std::thread::spawn(|| match wifi::networks() {
-        Ok(networks) => host::post(move |host| {
-            host.set_global("Network", "networks", list_value(networks.iter().map(network_value)));
+    std::thread::spawn(|| {
+        let networks = wifi::networks();
+        host::post(move |host| {
+            publish_networks(host, networks);
             host.set_global("Network", "scanning", Value::Bool(false));
-        }),
-        Err(e) => {
-            log::info!("network: cannot list Wi-Fi networks: {e}");
-            host::post(|host| host.set_global("Network", "scanning", Value::Bool(false)));
-        }
+        });
     });
 }
 
@@ -87,20 +98,31 @@ pub fn install(host: &Rc<ShellHost>) {
         Rc::new(|args| {
             let ssid = string_arg(args, 0).unwrap_or_default();
             let password = string_arg(args, 1).unwrap_or_default();
-            if ssid.is_empty() {
+            // Trying again meanwhile would end the first try, which puts the old password back.
+            if ssid.is_empty() || host::with(|host| connecting(host, &ssid)).unwrap_or(false) {
                 return Value::Void;
             }
             host::with(|host| {
                 host.set_global("Network", "connecting", string(&ssid));
                 host.set_global("Network", "error", string(""));
+                host.set_global("Network", "refused", string(""));
             });
             std::thread::spawn(move || {
                 let result = wifi::connect(&ssid, &password);
+                let networks = wifi::networks();
                 host::post(move |host| {
+                    let refused = result.is_err()
+                        && networks.iter().flatten().any(|n| n.ssid == ssid && n.replaceable);
+                    // The list first: a shell asks for the password in it.
+                    publish_networks(host, networks);
+                    // Another network was chosen meanwhile.
+                    if !connecting(host, &ssid) {
+                        return;
+                    }
                     host.set_global("Network", "connecting", string(""));
                     host.set_global("Network", "error", string(result.err().unwrap_or_default()));
+                    host.set_global("Network", "refused", string(if refused { &ssid } else { "" }));
                 });
-                list_networks();
             });
             Value::Void
         }),

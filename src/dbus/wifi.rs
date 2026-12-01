@@ -10,11 +10,17 @@ use zbus::{Connection, OwnedObjectPath, OwnedVariant, Variant, proxy};
 
 /// NM_DEVICE_TYPE_WIFI.
 const DEVICE_WIFI: u32 = 2;
+/// NM_DEVICE_STATE_ACTIVATED.
+const DEVICE_ACTIVATED: u32 = 100;
 /// NM_ACTIVE_CONNECTION_STATE_ACTIVATED and _DEACTIVATED.
 const ACTIVATED: u32 = 2;
 const DEACTIVATED: u32 = 4;
 /// How long a connection may take before it counts as failed.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(40);
+/// The setting a saved connection keeps its password in.
+const SECURITY: &str = "802-11-wireless-security";
+
+type ConnectionSettings = HashMap<String, HashMap<String, OwnedVariant>>;
 
 #[proxy(
     interface = "org.freedesktop.NetworkManager",
@@ -45,6 +51,8 @@ trait Manager {
 trait Device {
     #[zbus(property)]
     fn device_type(&self) -> zbus::Result<u32>;
+    #[zbus(property)]
+    fn state(&self) -> zbus::Result<u32>;
     #[zbus(property)]
     fn active_connection(&self) -> zbus::Result<OwnedObjectPath>;
 }
@@ -91,7 +99,9 @@ trait Settings {
     default_service = "org.freedesktop.NetworkManager"
 )]
 trait SavedConnection {
-    fn get_settings(&self) -> zbus::Result<HashMap<String, HashMap<String, OwnedVariant>>>;
+    fn get_settings(&self) -> zbus::Result<ConnectionSettings>;
+    fn get_secrets(&self, setting: &str) -> zbus::Result<ConnectionSettings>;
+    fn update(&self, settings: &ConnectionSettings) -> zbus::Result<()>;
     fn delete(&self) -> zbus::Result<()>;
 }
 
@@ -100,7 +110,8 @@ trait SavedConnection {
     default_service = "org.freedesktop.NetworkManager"
 )]
 trait Active {
-    #[zbus(property)]
+    // Always read from NetworkManager: a cached value stays as it was while `connects` sleeps.
+    #[zbus(property(emits_changed_signal = "false"))]
     fn state(&self) -> zbus::Result<u32>;
 }
 
@@ -116,6 +127,14 @@ pub struct WifiNetwork {
     pub active: bool,
     /// A saved connection exists: connecting needs no password.
     pub known: bool,
+    /// [`connect`] can replace the password of the saved connection.
+    pub replaceable: bool,
+}
+
+struct Saved {
+    ssid: String,
+    path: OwnedObjectPath,
+    replaceable: bool,
 }
 
 struct Radio {
@@ -138,8 +157,17 @@ async fn wifi_devices(connection: &Connection) -> zbus::Result<Vec<OwnedObjectPa
     Ok(devices)
 }
 
-/// The SSIDs of saved Wi-Fi connections, with their paths.
-async fn saved(connection: &Connection) -> zbus::Result<Vec<(String, OwnedObjectPath)>> {
+/// Whether a connection has a password of its own (WPA-PSK, SAE): not an 802.1X, WEP or open one.
+fn is_personal(settings: &ConnectionSettings) -> bool {
+    settings
+        .get(SECURITY)
+        .and_then(|security| security.get("key-mgmt"))
+        .and_then(|value| <&str>::try_from(value).ok())
+        .is_some_and(|method| matches!(method, "wpa-psk" | "sae"))
+}
+
+/// The saved Wi-Fi connections.
+async fn saved(connection: &Connection) -> zbus::Result<Vec<Saved>> {
     let mut result = Vec::new();
     for path in SettingsProxy::new(connection).await?.list_connections().await? {
         let saved = SavedConnectionProxy::builder(connection).path(path.clone()).build().await?;
@@ -149,7 +177,11 @@ async fn saved(connection: &Connection) -> zbus::Result<Vec<(String, OwnedObject
             .and_then(|wireless| wireless.get("ssid"))
             .and_then(|value| Vec::<u8>::try_from(value.clone()).ok());
         if let Some(ssid) = ssid {
-            result.push((String::from_utf8_lossy(&ssid).into_owned(), path));
+            result.push(Saved {
+                ssid: String::from_utf8_lossy(&ssid).into_owned(),
+                path,
+                replaceable: is_personal(&settings),
+            });
         }
     }
     Ok(result)
@@ -160,7 +192,12 @@ async fn radios(connection: &Connection) -> zbus::Result<Vec<Radio>> {
     let mut result = Vec::new();
     for device in wifi_devices(connection).await? {
         let wireless = WirelessProxy::builder(connection).path(device.clone()).build().await?;
-        let active = wireless.active_access_point().await.ok();
+        let state = DeviceProxy::builder(connection).path(device.clone()).build().await?;
+        // While connecting, it is already the one being connected to.
+        let active = match state.state().await {
+            Ok(DEVICE_ACTIVATED) => wireless.active_access_point().await.ok(),
+            _ => None,
+        };
         let mut access_points = Vec::new();
         for path in wireless.get_all_access_points().await.unwrap_or_default() {
             let ap = AccessPointProxy::builder(connection).path(path.clone()).build().await?;
@@ -171,8 +208,10 @@ async fn radios(connection: &Connection) -> zbus::Result<Vec<Radio>> {
             let secure = ap.flags().await.unwrap_or(0) & 0x1 != 0
                 || ap.wpa_flags().await.unwrap_or(0) != 0
                 || ap.rsn_flags().await.unwrap_or(0) != 0;
+            let saved = known.iter().find(|saved| saved.ssid == ssid);
             let network = WifiNetwork {
-                known: known.iter().any(|(saved, _)| *saved == ssid),
+                known: saved.is_some(),
+                replaceable: secure && saved.is_some_and(|saved| saved.replaceable),
                 active: active.as_ref() == Some(&path),
                 strength: f32::from(ap.strength().await.unwrap_or(0)) / 100.0,
                 secure,
@@ -219,9 +258,109 @@ pub fn scan() -> zbus::Result<()> {
     })
 }
 
+/// Saves `password` in a connection and keeps the rest of it. Returns the settings as they were,
+/// unless their password cannot be read.
+async fn replace_password(
+    saved: &SavedConnectionProxy<'_>,
+    password: &str,
+) -> zbus::Result<Option<ConnectionSettings>> {
+    let mut settings = saved.get_settings().await?;
+    // An update replaces every secret.
+    let mut secrets = saved.get_secrets(SECURITY).await.unwrap_or_default();
+    let security = settings.entry(SECURITY.to_owned()).or_default();
+    security.extend(secrets.remove(SECURITY).unwrap_or_default());
+    let previous = security.contains_key("psk").then(|| settings.clone());
+    settings
+        .entry(SECURITY.to_owned())
+        .or_default()
+        .insert("psk".to_owned(), zbus::Str::from(password.to_owned()).into());
+    saved.update(&settings).await?;
+    Ok(previous)
+}
+
+/// Waits until `active` is connected (true) or has failed.
+async fn connects(connection: &Connection, active: &OwnedObjectPath) -> bool {
+    let Ok(active) = ActiveProxy::builder(connection).path(active).build().await else {
+        return false;
+    };
+    let started = Instant::now();
+    loop {
+        match active.state().await {
+            Ok(ACTIVATED) => return true,
+            // The active connection is gone once it fails.
+            Ok(DEACTIVATED) | Err(_) => return false,
+            Ok(_) if started.elapsed() > CONNECT_TIMEOUT => return false,
+            Ok(_) => std::thread::sleep(Duration::from_millis(400)),
+        }
+    }
+}
+
+/// Connects with a saved connection, which keeps `password` (unless empty) if that works.
+async fn connect_saved(
+    connection: &Connection,
+    path: &OwnedObjectPath,
+    device: &OwnedObjectPath,
+    access_point: &OwnedObjectPath,
+    password: &str,
+) -> zbus::Result<bool> {
+    let manager = ManagerProxy::new(connection).await?;
+    let saved = SavedConnectionProxy::builder(connection).path(path).build().await?;
+    let previous =
+        if password.is_empty() { None } else { replace_password(&saved, password).await? };
+    let active = manager.activate_connection(path, device, access_point).await;
+    let connected = match &active {
+        Ok(active) => connects(connection, active).await,
+        Err(_) => false,
+    };
+    if !connected && let Some(previous) = previous {
+        // After a timeout it could still connect, with the password about to be taken back.
+        if let Ok(active) = &active {
+            let _ = manager.deactivate_connection(active).await;
+        }
+        if let Err(e) = saved.update(&previous).await {
+            log::warn!("network: cannot put a Wi-Fi password back: {e}");
+        }
+    }
+    active.map(|_| connected)
+}
+
+/// Connects with a new connection, which is removed again if that fails.
+async fn connect_new(
+    connection: &Connection,
+    ssid: &str,
+    device: &OwnedObjectPath,
+    access_point: &OwnedObjectPath,
+    password: &str,
+) -> zbus::Result<bool> {
+    let mut settings: HashMap<&str, HashMap<&str, Variant<'_>>> = HashMap::new();
+    settings
+        .entry("802-11-wireless")
+        .or_default()
+        .insert("ssid", Variant::from(ssid.as_bytes().to_vec()));
+    if !password.is_empty() {
+        let security = settings.entry(SECURITY).or_default();
+        security.insert("key-mgmt", Variant::from("wpa-psk"));
+        security.insert("psk", Variant::from(password));
+    }
+    let (path, active) = ManagerProxy::new(connection)
+        .await?
+        .add_and_activate_connection(settings, device, access_point)
+        .await?;
+    let connected = connects(connection, &active).await;
+    if !connected
+        && let Ok(saved) = SavedConnectionProxy::builder(connection).path(path).build().await
+    {
+        let _ = saved.delete().await;
+    }
+    Ok(connected)
+}
+
 /// Connects to `ssid`: with its saved connection when there is one, else with a new one using
-/// `password` (empty for an open network). Waits for the outcome; a new connection that fails
-/// (a wrong password) is removed again, so the next try can give another password.
+/// `password` (empty for an open network). A saved WPA-PSK or SAE connection takes `password`
+/// in place of its own (empty keeps it); others ignore it.
+///
+/// Waits for the outcome. If it fails, a new connection is removed again and a saved one gets
+/// its old password back, or keeps the new one when the old one could not be read.
 pub fn connect(ssid: &str, password: &str) -> Result<(), String> {
     let error = |e: zbus::Error| e.to_string();
     zbus::block_on(async {
@@ -232,56 +371,22 @@ pub fn connect(ssid: &str, password: &str) -> Result<(), String> {
             .flat_map(|r| r.access_points.iter().map(move |(path, n)| (r, path, n)))
             .filter(|(_, _, network)| network.ssid == ssid)
             .max_by(|a, b| a.2.strength.total_cmp(&b.2.strength))
-            .map(|(radio, path, _)| (radio.device.clone(), path.clone()))
+            .map(|(radio, path, _)| (&radio.device, path))
             .ok_or_else(|| format!("{ssid} is not in range."))?;
-        let manager = ManagerProxy::new(&connection).await.map_err(error)?;
         let known = saved(&connection).await.map_err(error)?;
-        let mut created = None;
-        let active = match known.iter().find(|(saved, _)| saved == ssid) {
-            Some((_, path)) => {
-                manager.activate_connection(path, &device, &access_point).await.map_err(error)?
+        let known = known.iter().find(|saved| saved.ssid == ssid);
+        let password = if known.is_some_and(|saved| !saved.replaceable) { "" } else { password };
+        let connected = match known {
+            Some(saved) => {
+                connect_saved(&connection, &saved.path, device, access_point, password).await
             }
-            None => {
-                let mut settings: HashMap<&str, HashMap<&str, Variant<'_>>> = HashMap::new();
-                settings
-                    .entry("802-11-wireless")
-                    .or_default()
-                    .insert("ssid", Variant::from(ssid.as_bytes().to_vec()));
-                if !password.is_empty() {
-                    let security = settings.entry("802-11-wireless-security").or_default();
-                    security.insert("key-mgmt", Variant::from("wpa-psk"));
-                    security.insert("psk", Variant::from(password));
-                }
-                let (path, active) = manager
-                    .add_and_activate_connection(settings, &device, &access_point)
-                    .await
-                    .map_err(error)?;
-                created = Some(path);
-                active
-            }
+            None => connect_new(&connection, ssid, device, access_point, password).await,
         };
-        let state =
-            ActiveProxy::builder(&connection).path(active.clone()).build().await.map_err(error)?;
-        let started = Instant::now();
-        loop {
-            match state.state().await {
-                Ok(ACTIVATED) => return Ok(()),
-                // The active connection is gone once it fails.
-                Ok(DEACTIVATED) | Err(_) => break,
-                Ok(_) if started.elapsed() > CONNECT_TIMEOUT => break,
-                Ok(_) => std::thread::sleep(Duration::from_millis(400)),
-            }
+        match connected.map_err(error)? {
+            true => Ok(()),
+            false if password.is_empty() => Err(format!("Could not connect to {ssid}.")),
+            false => Err(format!("Could not connect to {ssid}: check the password.")),
         }
-        if let Some(path) = created
-            && let Ok(saved) = SavedConnectionProxy::builder(&connection).path(path).build().await
-        {
-            let _ = saved.delete().await;
-        }
-        Err(if password.is_empty() {
-            format!("Could not connect to {ssid}.")
-        } else {
-            format!("Could not connect to {ssid}: check the password.")
-        })
     })
 }
 
@@ -300,4 +405,24 @@ pub fn disconnect() -> zbus::Result<()> {
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn security(method: &str) -> ConnectionSettings {
+        let method = zbus::Str::from(method.to_owned()).into();
+        HashMap::from([(SECURITY.into(), HashMap::from([("key-mgmt".into(), method)]))])
+    }
+
+    #[test]
+    fn personal_security() {
+        assert!(is_personal(&security("wpa-psk")));
+        assert!(is_personal(&security("sae")));
+        for other in ["wpa-eap", "wpa-eap-suite-b-192", "ieee8021x", "none", "owe"] {
+            assert!(!is_personal(&security(other)), "{other}");
+        }
+        assert!(!is_personal(&HashMap::new()));
+    }
 }

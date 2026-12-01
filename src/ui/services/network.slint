@@ -36,9 +36,13 @@ export global Network {
     in property <string> connecting;
     // Why the last connection failed, or "".
     in property <string> error;
+    // The saved network that did not connect, when `connect-wifi` can give it another password
+    // (WPA-PSK or SAE), or "".
+    in property <string> refused;
     // Looks for networks and lists them in `networks` (call it while a network list shows).
     callback scan();
-    // Connects to a network; `password` for a secured one that is not saved ("" otherwise).
+    // Connects to a network; `password` for a secured one that is not saved, or to replace the
+    // one of a saved network ("" otherwise).
     callback connect-wifi(ssid: string, password: string);
     // Disconnects from the Wi-Fi network.
     callback disconnect-wifi();
