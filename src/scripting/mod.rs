@@ -9,7 +9,6 @@ pub mod ipc;
 mod json;
 pub mod library;
 mod panel;
-mod plugins;
 
 pub use compiler::{Compilation, compile};
 pub use host::ShellHost;

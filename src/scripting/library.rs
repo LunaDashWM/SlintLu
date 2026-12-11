@@ -21,7 +21,6 @@ const FILES: &[(&str, &str)] = &[
     ("services/power.slint", include_str!("../ui/services/power.slint")),
     ("services/theme.slint", include_str!("../ui/services/theme.slint")),
     ("services/capture.slint", include_str!("../ui/services/capture.slint")),
-    ("services/plugins.slint", include_str!("../ui/services/plugins.slint")),
     ("services/i18n.slint", include_str!("../ui/services/i18n.slint")),
     ("services/apps.slint", include_str!("../ui/services/apps.slint")),
     ("services/session.slint", include_str!("../ui/services/session.slint")),

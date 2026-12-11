@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use slint_interpreter::{CompilationResult, Compiler, Diagnostic, DiagnosticLevel};
+use slint_interpreter::{CompilationResult, Compiler, Diagnostic};
 
-use super::{library, plugins};
+use super::library;
 
 /// Globals the runtime must be able to reach. The interpreter only exposes globals exported by
 /// the root file, so the user's file is compiled through a small generated root that re-exports
@@ -26,7 +26,6 @@ const RUNTIME_GLOBALS: &[&str] = &[
     "Power",
     "Theme",
     "Capture",
-    "Plugins",
     "I18n",
     "Apps",
     "Icons",
@@ -63,42 +62,8 @@ pub fn compile(config: &Path) -> Compilation {
         Vec::new()
     })?;
 
-    let shell = config.parent().unwrap_or(Path::new("/")).to_path_buf();
-    let mut libraries = HashMap::from([
-        (library::NAME.to_owned(), library.clone()),
-        // For plugins to share the shell's components.
-        ("shell".to_owned(), shell),
-    ]);
-    let enabled = super::globals::enabled_plugins();
-    let dir = library.parent().unwrap_or(Path::new("."));
-    let mut errors = HashMap::new();
-    let plugins = plugins::install(&enabled, dir, &libraries).map(|(path, e)| {
-        errors = e;
-        path
-    });
-    match plugins {
-        Ok(path) => drop(libraries.insert(plugins::NAME.to_owned(), path)),
-        Err(e) => log::error!("cannot write the @plugins library: {e}"),
-    }
-    let mut result = compile_root(config, &root, &libraries);
-    if result.has_errors() && enabled.iter().any(|p| !errors.contains_key(&p.id)) {
-        // Fine one by one, but not with the shell: it matters more than they do.
-        if plugins::install(&[], dir, &libraries).is_ok() {
-            let without = compile_root(config, &root, &libraries);
-            if !without.has_errors() {
-                let problem = result
-                    .diagnostics()
-                    .find(|d| d.level() == DiagnosticLevel::Error)
-                    .map_or_else(String::new, |d| d.message().to_owned());
-                log::warn!("plugins are left out, the shell does not load with them: {problem}");
-                for plugin in &enabled {
-                    errors.entry(plugin.id.clone()).or_insert_with(|| problem.clone());
-                }
-                result = without;
-            }
-        }
-    }
-    super::globals::set_plugin_errors(errors);
+    let libraries = HashMap::from([(library::NAME.to_owned(), library)]);
+    let result = compile_root(config, &root, &libraries);
 
     // The generated root re-exports globals the user may already export; that is fine.
     let diagnostics: Vec<Diagnostic> =

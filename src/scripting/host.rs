@@ -126,7 +126,6 @@ impl ShellHost {
         *self.definitions.borrow_mut() = definitions;
         self.instantiate();
         super::globals::refresh(self);
-        super::globals::plugins_loaded(self);
         trim_memory_later();
         true
     }

@@ -14,7 +14,6 @@ mod idle;
 mod media;
 mod network;
 mod notifications;
-mod plugins;
 mod polkit;
 mod power;
 mod session;
@@ -32,9 +31,6 @@ use std::rc::Rc;
 use super::ShellHost;
 
 pub use i18n::{TRANSLATION_DOMAIN, load_translations};
-pub use plugins::{
-    enabled as enabled_plugins, loaded as plugins_loaded, set_errors as set_plugin_errors,
-};
 pub use theme::load_config as load_theme;
 
 /// Static information the `Shell` global exposes.
@@ -67,12 +63,10 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
     store::install(host);
     files::install(host);
     clipboard::install(host);
-    plugins::install(host);
 }
 
 /// Releases state that must not outlive the event loop.
 pub fn shutdown() {
-    plugins::shutdown();
     notifications::shutdown();
     apps::shutdown();
     icons::shutdown();
