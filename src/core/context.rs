@@ -31,6 +31,8 @@ pub(crate) struct Context {
     pub layer_shell: Option<LayerShell>,
     pub xdg_shell: Option<XdgShell>,
     pub activation: Option<ActivationState>,
+    /// Makes a panel the parent of a portal dialog it opened (LunaDash only).
+    pub exporter: Option<super::export::Exporter>,
     /// The first seat, and the surface its pointer last pressed: what a request made by that
     /// click (an xdg-activation token) names as its source.
     pub seat: RefCell<Option<WlSeat>>,

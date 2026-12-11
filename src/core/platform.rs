@@ -66,6 +66,7 @@ impl WaylandPlatform {
             layer_shell,
             xdg_shell,
             activation,
+            exporter: super::export::Exporter::bind(&globals, &qh),
             seat: RefCell::default(),
             pressed_surface: RefCell::default(),
             shm,

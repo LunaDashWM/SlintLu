@@ -36,7 +36,7 @@ trait Request {
 #[derive(Clone, Debug, Default)]
 pub struct ChooseOptions {
     pub title: String,
-    /// Opaque portal parent identifier (`x11:<window>` or a Wayland activation token).
+    /// The portal's parent window: `x11:<window>`, or `wayland:<handle>` (xdg-foreign).
     pub parent_window: String,
     /// xdg-activation token, used to raise the chooser above the requesting window on Wayland.
     pub activation_token: Option<String>,
@@ -53,13 +53,27 @@ pub struct ChooseRequest {
     pub on_selected: Arc<dyn Fn(Option<PathBuf>) + Send + Sync>,
 }
 
-/// Opens the portal chooser with an xdg-activation token for the click that asked for it, so the
-/// compositor shows the dialog above the shell surface that was clicked (a layer surface too)
-/// and focuses it. X11 gets an explicit parent XID.
+/// Opens the portal chooser over the shell surface that was clicked: on LunaDash the surface is
+/// the dialog's parent (xdg-foreign), and an xdg-activation token for the click lets the
+/// compositor focus the dialog. X11 gets an explicit parent XID.
 pub fn request(request: ChooseRequest) {
+    let Some(ctx) = crate::core::context::current() else {
+        let ChooseRequest { options, on_selected } = request;
+        std::thread::spawn(move || answer(&options, &*on_selected));
+        return;
+    };
+    let panel = ctx.pressed_surface.borrow().clone();
+    if let (Some(exporter), Some(panel)) = (ctx.exporter.as_ref(), panel) {
+        exporter.choose_over(&panel, &ctx.qh, request);
+        return;
+    }
+    activate(&ctx, request);
+}
+
+/// Asks with an xdg-activation token for the click, when there is one.
+pub(crate) fn activate(ctx: &crate::core::context::Context, request: ChooseRequest) {
     let ChooseRequest { options, on_selected } = request;
-    if let Some(ctx) = crate::core::context::current()
-        && let Some(activation) = ctx.activation.as_ref()
+    if let Some(activation) = ctx.activation.as_ref()
         && let Some(seat) = ctx.seat.borrow().clone()
         && let Some(surface) = ctx.pressed_surface.borrow().clone()
     {

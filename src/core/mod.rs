@@ -2,6 +2,7 @@
 
 mod compositor;
 pub(crate) mod context;
+pub(crate) mod export;
 mod platform;
 pub(crate) mod proxy;
 pub(crate) mod state;
