@@ -49,6 +49,7 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
     media::install(host);
     network::install(host);
     power::install(host);
+    power::install_profiles(host);
     theme::install(host);
     capture::install(host);
     i18n::install(host);

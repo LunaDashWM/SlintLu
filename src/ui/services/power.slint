@@ -12,3 +12,19 @@ export global Power {
     // Locks the session (shows the shell's lock screen, if it has one).
     callback lock();
 }
+
+// The power mode, like a laptop's: power saver, balanced or performance (power-profiles-daemon,
+// or tuned-ppd).
+export global PowerProfiles {
+    // The daemon is running.
+    in property <bool> available;
+    // "power-saver", "balanced" or "performance".
+    in property <string> active;
+    // The profiles this machine offers, in that order; most lack "performance" without a
+    // driver for it.
+    in property <[string]> profiles;
+    // Why performance is held back ("lap-detected", "high-operating-temperature"), or "".
+    in property <string> degraded;
+
+    callback set(profile: string);
+}
