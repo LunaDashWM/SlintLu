@@ -7,7 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{Timer, TimerMode};
+use slint::{Model, ModelRc, Timer, TimerMode, VecModel};
 use slint_interpreter::Value;
 use slintlu::system::{
     self, BatteryState, CpuSampler, GpuSample, GpuSampler, NetworkSampler, ProcessOrder,
@@ -57,8 +57,15 @@ struct Samplers {
     memory_history: History,
     download_history: History,
     upload_history: History,
-    /// While a shell watches processes: the sampler and the order asked for.
-    processes: Option<(ProcessSampler, ProcessOrder)>,
+    /// While a shell watches processes: the sampler, the order asked for and the rows shown.
+    processes: Option<WatchedProcesses>,
+}
+
+struct WatchedProcesses {
+    sampler: ProcessSampler,
+    order: ProcessOrder,
+    /// Changed row by row: a new list would rebuild every row the shell draws.
+    rows: Rc<VecModel<Value>>,
 }
 
 fn number(value: impl Into<f64>) -> Value {
@@ -130,8 +137,9 @@ fn poll(host: &ShellHost, samplers: &mut Samplers) {
         "load-average",
         list_value(system::load_average().into_iter().map(number)),
     );
-    if let Some((sampler, order)) = &mut samplers.processes {
-        publish_processes(host, &sampler.sample(*order, PROCESSES), memory.total);
+    if let Some(watched) = &mut samplers.processes {
+        let processes = watched.sampler.sample(watched.order, PROCESSES);
+        publish_processes(host, &watched.rows, &processes, memory.total);
     }
 
     let battery = system::batteries().into_iter().next();
@@ -157,27 +165,36 @@ fn poll(host: &ShellHost, samplers: &mut Samplers) {
     }
 }
 
-fn publish_processes(host: &ShellHost, processes: &Processes, memory_total: u64) {
+fn publish_processes(
+    host: &ShellHost,
+    rows: &VecModel<Value>,
+    processes: &Processes,
+    memory_total: u64,
+) {
     let share =
         |bytes: u64| if memory_total == 0 { 0.0 } else { bytes as f64 / memory_total as f64 };
-    host.set_global(
-        "System",
-        "processes",
-        list_value(processes.list.iter().map(|p| {
-            struct_value([
-                ("pid", number(p.pid)),
-                ("user", string(&p.user)),
-                ("name", string(&p.name)),
-                ("command", string(&p.command)),
-                ("state", string(p.state.to_string())),
-                ("cpu", number(p.cpu)),
-                ("memory", number(share(p.memory))),
-                ("memory-text", string(format::bytes_short(p.memory))),
-                ("threads", number(p.threads)),
-                ("time", string(format::cpu_time(p.cpu_time))),
-            ])
-        })),
-    );
+    for (i, p) in processes.list.iter().enumerate() {
+        let row = struct_value([
+            ("pid", number(p.pid)),
+            ("user", string(&p.user)),
+            ("name", string(&p.name)),
+            ("command", string(&p.command)),
+            ("state", string(p.state.to_string())),
+            ("cpu", number(p.cpu)),
+            ("memory", number(share(p.memory))),
+            ("memory-text", string(format::bytes_short(p.memory))),
+            ("threads", number(p.threads)),
+            ("time", string(format::cpu_time(p.cpu_time))),
+        ]);
+        if i >= rows.row_count() {
+            rows.push(row);
+        } else if rows.row_data(i).as_ref() != Some(&row) {
+            rows.set_row_data(i, row);
+        }
+    }
+    while rows.row_count() > processes.list.len() {
+        rows.remove(rows.row_count() - 1);
+    }
     host.set_global("System", "tasks", number(processes.tasks as f64));
     host.set_global("System", "threads", number(processes.threads as f64));
     host.set_global("System", "running", number(processes.running as f64));
@@ -194,11 +211,15 @@ fn watch_processes(host: &ShellHost, samplers: &mut Samplers, order: &str) {
             return;
         }
     };
-    let (sampler, current) =
-        samplers.processes.get_or_insert_with(|| (ProcessSampler::new(), order));
-    *current = order;
+    let watched = samplers.processes.get_or_insert_with(|| {
+        let rows = Rc::new(VecModel::default());
+        host.set_global("System", "processes", Value::Model(ModelRc::from(rows.clone())));
+        WatchedProcesses { sampler: ProcessSampler::new(), order, rows }
+    });
+    watched.order = order;
     // Without a previous sample every share is zero; the next poll fills them in.
-    publish_processes(host, &sampler.sample(order, PROCESSES), system::memory().total);
+    let processes = watched.sampler.sample(order, PROCESSES);
+    publish_processes(host, &watched.rows, &processes, system::memory().total);
 }
 
 fn publish_gpu(host: &ShellHost, sample: Option<GpuSample>, history: &History) {
