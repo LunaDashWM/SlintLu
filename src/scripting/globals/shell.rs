@@ -67,9 +67,8 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
         "Shell",
         "matches",
         Rc::new(|args| {
-            let text = string_arg(args, 0).unwrap_or_default().to_lowercase();
-            let query = string_arg(args, 1).unwrap_or_default().to_lowercase();
-            Value::Bool(query.split_whitespace().all(|word| text.contains(word)))
+            let (text, query) = (string_arg(args, 0), string_arg(args, 1));
+            Value::Bool(matches(&text.unwrap_or_default(), &query.unwrap_or_default()))
         }),
     );
     host.on_callback(
@@ -91,6 +90,12 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
             Value::Void
         }),
     );
+}
+
+/// Whether `text` holds every word of `query`, ignoring case.
+pub fn matches(text: &str, query: &str) -> bool {
+    let text = text.to_lowercase();
+    query.to_lowercase().split_whitespace().all(|word| text.contains(word))
 }
 
 /// Runs `command` through `sh -c` in its own session, so it survives the shell.

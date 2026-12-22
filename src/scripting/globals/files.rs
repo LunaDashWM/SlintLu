@@ -12,7 +12,7 @@ use slintlu::files::{self, FileKind};
 use slintlu::theme::{Color, accent_of};
 use slintlu::util::xdg;
 
-use super::icons;
+use super::{icons, shell};
 use crate::scripting::bridge::{list_value, number_arg, string, string_arg, struct_value};
 use crate::scripting::{ShellHost, host};
 
@@ -59,12 +59,19 @@ fn generated(
 /// The accent of the picture at `path`, from a small thumbnail made in the background;
 /// transparent until it is known, and for pictures without colour.
 fn accent(path: PathBuf) -> Value {
+    match known_accent(path) {
+        Some(Some(Color(r, g, b))) => Value::Brush(slint::Color::from_argb_u8(255, r, g, b).into()),
+        _ => Value::Brush(slint::Color::from_argb_u8(0, 0, 0, 0).into()),
+    }
+}
+
+/// The picture's accent (`Some(None)` for one without colour), or `None` while it is being
+/// taken in the background; `revision` changes once it is known.
+fn known_accent(path: PathBuf) -> Option<Option<Color>> {
     const SIZE: u32 = 256;
     let key = files::thumbnail_path(&path, SIZE);
     if let Some(known) = ACCENTS.with(|a| a.borrow().get(&key).copied()) {
-        let Color(r, g, b) = known.unwrap_or(Color(0, 0, 0));
-        let alpha = if known.is_some() { 255 } else { 0 };
-        return Value::Brush(slint::Color::from_argb_u8(alpha, r, g, b).into());
+        return Some(known);
     }
     if PENDING.with(|p| p.borrow_mut().insert(key.clone())) {
         std::thread::spawn(move || {
@@ -80,7 +87,37 @@ fn accent(path: PathBuf) -> Value {
             });
         });
     }
-    Value::Brush(slint::Color::from_argb_u8(0, 0, 0, 0).into())
+    None
+}
+
+/// The hue of `colour` in degrees.
+fn hue(Color(r, g, b): Color) -> f32 {
+    let (r, g, b) = (f32::from(r), f32::from(g), f32::from(b));
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    if max == min {
+        return 0.0;
+    }
+    let h = if max == r {
+        (g - b) / (max - min)
+    } else if max == g {
+        2.0 + (b - r) / (max - min)
+    } else {
+        4.0 + (r - g) / (max - min)
+    };
+    (h * 60.0).rem_euclid(360.0)
+}
+
+/// Whether a picture of `accent` shows `wanted`: a hue in degrees, or a negative one for
+/// pictures without colour.
+fn shows_colour(accent: Option<Color>, wanted: f32) -> bool {
+    match accent {
+        None => wanted < 0.0,
+        Some(colour) if wanted >= 0.0 => {
+            let apart = (hue(colour) - wanted).abs();
+            apart.min(360.0 - apart) < 25.0
+        }
+        Some(_) => false,
+    }
 }
 
 /// Counts the open dialogs.
@@ -182,6 +219,41 @@ pub fn install(host: &Rc<ShellHost>) {
     );
     host.on_callback(
         "Files",
+        "pictures",
+        Rc::new(|args| {
+            let dir = files::expand_home(&string_arg(args, 0).unwrap_or_default());
+            let extensions = string_arg(args, 1).unwrap_or_default().to_ascii_lowercase();
+            let extensions: Vec<&str> =
+                extensions.split(',').map(str::trim).filter(|e| !e.is_empty()).collect();
+            let query = string_arg(args, 2).unwrap_or_default();
+            let colour = string_arg(args, 3).unwrap_or_default();
+            let wanted = match colour.as_str() {
+                "" => None,
+                "grey" => Some(-1.0),
+                _ => slintlu::theme::Color::parse(&colour).map(hue),
+            };
+            list_value(
+                files::list(&dir, &extensions)
+                    .into_iter()
+                    .filter(|e| !e.is_dir && shell::matches(&e.name, &query))
+                    .filter(|e| {
+                        wanted.is_none_or(|wanted| {
+                            known_accent(e.path.clone())
+                                .is_some_and(|accent| shows_colour(accent, wanted))
+                        })
+                    })
+                    .map(|e| {
+                        struct_value([
+                            ("path", string(e.path.to_string_lossy())),
+                            ("name", string(&e.name)),
+                            ("is-dir", Value::Bool(false)),
+                        ])
+                    }),
+            )
+        }),
+    );
+    host.on_callback(
+        "Files",
         "exists",
         Rc::new(|args| {
             Value::Bool(files::expand_home(&string_arg(args, 0).unwrap_or_default()).exists())
@@ -252,9 +324,43 @@ pub fn install(host: &Rc<ShellHost>) {
             if !path.is_file() || width == 0 || height == 0 {
                 return Value::Image(slint::Image::default());
             }
-            generated(files::shaped_path(&path, width, height, radii), move || {
-                files::shaped(&path, width, height, radii)
+            let cut = files::Cut::Rounded(radii);
+            generated(files::shaped_path(&path, width, height, cut), move || {
+                files::shaped(&path, width, height, cut)
             })
         }),
     );
+    host.on_callback(
+        "Files",
+        "slanted",
+        Rc::new(|args| {
+            let path = files::expand_home(&string_arg(args, 0).unwrap_or_default());
+            let size = |i| number_arg(args, i).map_or(0, |n| n.clamp(0.0, 8192.0) as u32);
+            let (width, height) = (size(1), size(2));
+            let cut = files::Cut::Slanted(number_arg(args, 3).unwrap_or(0.0) as f32);
+            if !path.is_file() || width == 0 || height == 0 {
+                return Value::Image(slint::Image::default());
+            }
+            generated(files::shaped_path(&path, width, height, cut), move || {
+                files::shaped(&path, width, height, cut)
+            })
+        }),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_match_by_hue() {
+        assert!((hue(Color(255, 0, 0)) - 0.0).abs() < 0.01);
+        assert!((hue(Color(0, 0, 255)) - 240.0).abs() < 0.01);
+        assert!(shows_colour(Some(Color(250, 20, 40)), 0.0));
+        assert!(shows_colour(Some(Color(250, 20, 40)), 355.0));
+        assert!(!shows_colour(Some(Color(20, 40, 250)), 0.0));
+        assert!(shows_colour(None, -1.0));
+        assert!(!shows_colour(None, 120.0));
+        assert!(!shows_colour(Some(Color(20, 200, 40)), -1.0));
+    }
 }

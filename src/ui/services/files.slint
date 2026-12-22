@@ -19,6 +19,11 @@ export global Files {
     in property <bool> choosing;
     // Entries of a directory, directories first. `extensions` filters files: "png,jpg,webp".
     pure callback list(dir: string, extensions: string) -> [FileEntry];
+    // The pictures (files, not folders) `list` would give whose names hold every word of
+    // `query`, and with `colour` (a "#rrggbb" whose hue they lean to, "grey" for pictures with
+    // little colour, "" for any) those of that colour, as far as `accent` knows yet: the list
+    // grows with `revision`.
+    pure callback pictures(dir: string, extensions: string, query: string, colour: string, revision: int) -> [FileEntry];
     pure callback exists(path: string) -> bool;
     // "directory", "image" (png, jpg, jpeg, webp, bmp, gif), "video" (mp4, webm, mkv, mov,
     // m4v), "file", or "" when the path does not exist.
@@ -49,4 +54,7 @@ export global Files {
     // in a shape, which `clip` cannot make; small ones of videos show a frame. Made in the
     // background like `thumbnail`.
     pure callback shaped(path: string, width: int, height: int, radii: [float], revision: int) -> image;
+    // Like `shaped`, cut to a parallelogram leaning right: its top edge starts `slant` pixels
+    // further right than its bottom edge.
+    pure callback slanted(path: string, width: int, height: int, slant: float, revision: int) -> image;
 }

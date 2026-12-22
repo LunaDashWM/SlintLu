@@ -236,24 +236,43 @@ fn thumbnail_in(cache: &Path, path: &Path, size: u32) -> Result<PathBuf, String>
 /// Cuts at most this large are made from the thumbnail of this size.
 const SHAPED_FROM_THUMBNAIL: u32 = 512;
 
-/// Where [`shaped`] caches its result; changes when the file changes.
-pub fn shaped_path(path: &Path, width: u32, height: u32, radii: [f32; 4]) -> PathBuf {
-    shaped_path_in(&cache_dir(), path, width, height, radii)
+/// The shape [`shaped`] cuts a picture to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cut {
+    /// A rectangle with its corners (top left, top right, bottom right, bottom left) rounded by
+    /// these many pixels.
+    Rounded([f32; 4]),
+    /// A parallelogram leaning right: its top edge starts this many pixels further right than
+    /// its bottom edge, and its bottom edge ends as many pixels short of the right.
+    Slanted(f32),
 }
 
-fn shaped_path_in(cache: &Path, path: &Path, width: u32, height: u32, radii: [f32; 4]) -> PathBuf {
+impl Hash for Cut {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Cut::Rounded(radii) => (0u8, radii.map(f32::to_bits)).hash(state),
+            Cut::Slanted(slant) => (1u8, slant.to_bits()).hash(state),
+        }
+    }
+}
+
+/// Where [`shaped`] caches its result; changes when the file changes.
+pub fn shaped_path(path: &Path, width: u32, height: u32, cut: Cut) -> PathBuf {
+    shaped_path_in(&cache_dir(), path, width, height, cut)
+}
+
+fn shaped_path_in(cache: &Path, path: &Path, width: u32, height: u32, cut: Cut) -> PathBuf {
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
     let mut hasher = DefaultHasher::new();
-    (path, modified, width, height, radii.map(f32::to_bits)).hash(&mut hasher);
+    (path, modified, width, height, cut).hash(&mut hasher);
     cache.join(format!("shaped-{:016x}.png", hasher.finish()))
 }
 
-/// The image at `path` cropped to fill `width` × `height` pixels, transparent outside a
-/// rectangle whose corners (top left, top right, bottom right, bottom left) are rounded by
-/// `radii` pixels, cached as PNG: a picture in a shape Slint's software renderer cannot clip
-/// to. Small cuts of videos show a frame (see [`thumbnail`]). Blocking.
-pub fn shaped(path: &Path, width: u32, height: u32, radii: [f32; 4]) -> Result<PathBuf, String> {
-    shaped_in(&cache_dir(), path, width, height, radii)
+/// The image at `path` cropped to fill `width` × `height` pixels, transparent outside `cut`,
+/// cached as PNG: a picture in a shape Slint's software renderer cannot clip to. Small cuts of
+/// videos show a frame (see [`thumbnail`]). Blocking.
+pub fn shaped(path: &Path, width: u32, height: u32, cut: Cut) -> Result<PathBuf, String> {
+    shaped_in(&cache_dir(), path, width, height, cut)
 }
 
 fn shaped_in(
@@ -261,9 +280,9 @@ fn shaped_in(
     path: &Path,
     width: u32,
     height: u32,
-    radii: [f32; 4],
+    cut: Cut,
 ) -> Result<PathBuf, String> {
-    let target = shaped_path_in(cache, path, width, height, radii);
+    let target = shaped_path_in(cache, path, width, height, cut);
     if target.is_file() {
         return Ok(target);
     }
@@ -279,7 +298,10 @@ fn shaped_in(
     let mut image = image::DynamicImage::ImageRgba8(decode(&source)?)
         .resize_to_fill(width.max(1), height.max(1), image::imageops::FilterType::Triangle)
         .into_rgba8();
-    round_corners(&mut image, radii);
+    match cut {
+        Cut::Rounded(radii) => round_corners(&mut image, radii),
+        Cut::Slanted(slant) => slant_sides(&mut image, slant),
+    }
     let partial = target.with_extension(format!("{}.part.png", std::process::id()));
     image.save_with_format(&partial, image::ImageFormat::Png).map_err(|e| e.to_string())?;
     std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
@@ -337,6 +359,22 @@ pub fn round_corners(image: &mut image::RgbaImage, radii: [f32; 4]) {
         if radius > 0.0 && outside_x && outside_y {
             let distance = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
             let coverage = (radius - distance + 0.5).clamp(0.0, 1.0);
+            pixel.0[3] = (f32::from(pixel.0[3]) * coverage).round() as u8;
+        }
+    }
+}
+
+/// Fades the pixels left of the left side and right of the right side of a parallelogram that
+/// leans right by `slant` pixels out, with an anti-aliased edge.
+fn slant_sides(image: &mut image::RgbaImage, slant: f32) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let slant = slant.clamp(0.0, width / 2.0);
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+        let left = slant * (1.0 - py / height);
+        let right = width - slant * py / height;
+        let coverage = (px - left + 0.5).clamp(0.0, 1.0) * (right - px + 0.5).clamp(0.0, 1.0);
+        if coverage < 1.0 {
             pixel.0[3] = (f32::from(pixel.0[3]) * coverage).round() as u8;
         }
     }
@@ -419,13 +457,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("wide.png");
         image::RgbImage::from_pixel(400, 200, image::Rgb([20, 200, 20])).save(&source).unwrap();
-        let shaped = shaped_in(dir.path(), &source, 100, 100, [50.0, 0.0, 10.0, 0.0]).unwrap();
+        let shaped =
+            shaped_in(dir.path(), &source, 100, 100, Cut::Rounded([50.0, 0.0, 10.0, 0.0])).unwrap();
         let image = image::open(&shaped).unwrap().into_rgba8();
         assert_eq!((image.width(), image.height()), (100, 100));
         assert_eq!(image.get_pixel(0, 0).0[3], 0);
         assert_eq!(image.get_pixel(99, 0).0[3], 255);
         assert_eq!(image.get_pixel(99, 99).0[3], 0);
         assert_eq!(image.get_pixel(50, 50).0, [20, 200, 20, 255]);
+    }
+
+    #[test]
+    fn slanted_cuts_lean_right() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("wide.png");
+        image::RgbImage::from_pixel(400, 200, image::Rgb([20, 200, 20])).save(&source).unwrap();
+        let shaped = shaped_in(dir.path(), &source, 100, 50, Cut::Slanted(20.0)).unwrap();
+        let image = image::open(&shaped).unwrap().into_rgba8();
+        assert_eq!(image.get_pixel(5, 0).0[3], 0);
+        assert_eq!(image.get_pixel(5, 49).0[3], 255);
+        assert_eq!(image.get_pixel(95, 0).0[3], 255);
+        assert_eq!(image.get_pixel(95, 49).0[3], 0);
+        assert_ne!(shaped, shaped_path_in(dir.path(), &source, 100, 50, Cut::Rounded([0.0; 4])));
     }
 
     #[test]
