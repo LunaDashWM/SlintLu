@@ -36,6 +36,7 @@ const RUNTIME_GLOBALS: &[&str] = &[
     "Bluetooth",
     "Tray",
     "Weather",
+    "Lyrics",
     "Polkit",
     "Store",
     "Files",

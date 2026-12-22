@@ -1,0 +1,25 @@
+export struct LyricLine {
+    // When it is sung, in seconds from the start; 0 when the lyrics are not timed.
+    time: float,
+    text: string,
+}
+
+// A song's lyrics from lrclib.net with `curl`, timed when they can be; nothing is asked before
+// `find`. Lyrics that were found are kept in $XDG_CACHE_HOME/slintlu/lyrics.
+export global Lyrics {
+    // The lines, in order.
+    in property <[LyricLine]> lines;
+    // Whether the lines are timed (else every time is 0).
+    in property <bool> synced;
+    // "" before anything is asked, "loading", "found" or "none" (no lyrics, an instrumental,
+    // or no answer).
+    in property <string> state;
+    // Increases whenever `lines` change; pass it to `line-at`.
+    in property <int> revision;
+    // Asks for the lyrics of a song (length in seconds, 0 when unknown); answers for an earlier
+    // song are dropped. Asking again for the same song does nothing; a title of "" clears.
+    callback find(title: string, artist: string, album: string, length: float);
+    // The index of the line sung at `position` seconds: -1 before the first one and when the
+    // lyrics are not timed.
+    pure callback line-at(position: float, revision: int) -> int;
+}

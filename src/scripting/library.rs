@@ -28,6 +28,7 @@ const FILES: &[(&str, &str)] = &[
     ("services/hardware.slint", include_str!("../ui/services/hardware.slint")),
     ("services/tray.slint", include_str!("../ui/services/tray.slint")),
     ("services/weather.slint", include_str!("../ui/services/weather.slint")),
+    ("services/lyrics.slint", include_str!("../ui/services/lyrics.slint")),
     ("services/polkit.slint", include_str!("../ui/services/polkit.slint")),
     ("services/store.slint", include_str!("../ui/services/store.slint")),
     ("services/files.slint", include_str!("../ui/services/files.slint")),

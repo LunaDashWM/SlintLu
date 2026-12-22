@@ -53,6 +53,7 @@ pub mod idle;
 mod input;
 pub mod ipc;
 pub mod launcher;
+pub mod lyrics;
 mod output;
 mod platform;
 mod render;

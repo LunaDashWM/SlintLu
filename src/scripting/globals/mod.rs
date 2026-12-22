@@ -11,6 +11,7 @@ mod hardware;
 mod i18n;
 mod icons;
 mod idle;
+mod lyrics;
 mod media;
 mod network;
 mod notifications;
@@ -60,6 +61,7 @@ pub fn install(host: &Rc<ShellHost>, info: &ShellInfo) {
     hardware::install(host);
     tray::install(host);
     weather::install(host);
+    lyrics::install(host);
     polkit::install(host);
     store::install(host);
     files::install(host);

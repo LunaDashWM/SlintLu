@@ -232,6 +232,7 @@ Directories and images, e.g. for a wallpaper picker.
 | `chosen-serial` | `int` | read | Increases when the user picks something in a dialog opened by `choose`. |
 | `choosing` | `bool` | read | A dialog opened by `choose` is open (or about to). |
 | `list(dir: string, extensions: string)` | callback → `[FileEntry]` | call | Entries of a directory, directories first. `extensions` filters files: "png,jpg,webp". |
+| `pictures(dir: string, extensions: string, query: string, colour: string, revision: int)` | callback → `[FileEntry]` | call | The pictures (files, not folders) `list` would give whose names hold every word of `query`, and with `colour` (a "#rrggbb" whose hue they lean to, "grey" for pictures with little colour, "" for any) those of that colour, as far as `accent` knows yet: the list grows with `revision`. |
 | `exists(path: string)` | callback → `bool` | call |  |
 | `kind(path: string)` | callback → `string` | call | "directory", "image" (png, jpg, jpeg, webp, bmp, gif), "video" (mp4, webm, mkv, mov, m4v), "file", or "" when the path does not exist. |
 | `parent(path: string)` | callback → `string` | call | The folder containing a path ("" for the root). |
@@ -242,6 +243,7 @@ Directories and images, e.g. for a wallpaper picker.
 | `accent(path: string, revision: int)` | callback → `color` | call | An accent colour taken from the picture at `path`, Material You style: a light tone of the hue that covers much of it and is vivid. Transparent until it is known (made in the background like `thumbnail`) and for pictures without colour. |
 | `blurred(path: string, size: int, radius: float, revision: int)` | callback → `image` | call | The picture at `path`, or a frame of a video, made at most `size` pixels (256 or so is enough) and blurred by `radius` of them, to fill a screen behind something. Made in the background like `thumbnail`. |
 | `shaped(path: string, width: int, height: int, radii: [float], revision: int)` | callback → `image` | call | The picture at `path` cropped to fill `width` × `height` pixels with the corners outside `radii` (top left, top right, bottom right, bottom left, in pixels) transparent: a picture in a shape, which `clip` cannot make; small ones of videos show a frame. Made in the background like `thumbnail`. |
+| `slanted(path: string, width: int, height: int, slant: float, revision: int)` | callback → `image` | call | Like `shaped`, cut to a parallelogram leaning right: its top edge starts `slant` pixels further right than its bottom edge. |
 
 ### I18n
 
@@ -277,6 +279,19 @@ User activity. Settings apply to the whole shell. React to `idle` with a local p
 | `set-timeout(timeout: duration)` | callback | call |  |
 | `set-lock-after(timeout: duration)` | callback | call |  |
 | `set-inhibited(inhibited: bool)` | callback | call |  |
+
+### Lyrics
+
+A song's lyrics from lrclib.net with `curl`, timed when they can be; nothing is asked before `find`. Lyrics that were found are kept in $XDG_CACHE_HOME/slintlu/lyrics.
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `lines` | `[LyricLine]` | read | The lines, in order. |
+| `synced` | `bool` | read | Whether the lines are timed (else every time is 0). |
+| `state` | `string` | read | "" before anything is asked, "loading", "found" or "none" (no lyrics, an instrumental, or no answer). |
+| `revision` | `int` | read | Increases whenever `lines` change; pass it to `line-at`. |
+| `find(title: string, artist: string, album: string, length: float)` | callback | call | Asks for the lyrics of a song (length in seconds, 0 when unknown); answers for an earlier song are dropped. Asking again for the same song does nothing; a title of "" clears. |
+| `line-at(position: float, revision: int)` | callback → `int` | call | The index of the line sung at `position` seconds: -1 before the first one and when the lyrics are not timed. |
 
 ### Media
 
@@ -368,6 +383,18 @@ Session and power actions through systemd-logind.
 | `hibernate()` | callback | call |  |
 | `log-out()` | callback | call |  |
 | `lock()` | callback | call | Locks the session (shows the shell's lock screen, if it has one). |
+
+### PowerProfiles
+
+The power mode, like a laptop's: power saver, balanced or performance (power-profiles-daemon, or tuned-ppd).
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `available` | `bool` | read | The daemon is running. |
+| `active` | `string` | read | "power-saver", "balanced" or "performance". |
+| `profiles` | `[string]` | read | The profiles this machine offers, in that order; most lack "performance" without a driver for it. |
+| `degraded` | `string` | read | Why performance is held back ("lap-detected", "high-operating-temperature"), or "". |
+| `set(profile: string)` | callback | call |  |
 
 ### Session
 
@@ -719,6 +746,13 @@ A key the compositor binds (LunaDash): its mode ("normal", or "overview" while t
 | `action` | `string` |  |  |
 | `name` | `string` |  |  |
 | `argument` | `string` |  |  |
+
+### LyricLine
+
+| Member | Type | Access | Description |
+|---|---|---|---|
+| `time` | `float` |  | When it is sung, in seconds from the start; 0 when the lyrics are not timed. |
+| `text` | `string` |  |  |
 
 ### MediaPlayerInfo
 
